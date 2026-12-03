@@ -10,8 +10,9 @@ public final class CampusPlanData {
     private final Map<String, Room> rooms = new LinkedHashMap<>();
     private final Map<String, StudentAvailability> availability = new LinkedHashMap<>();
     private final Map<String, Event> events = new LinkedHashMap<>();
+    private final Map<String, RoomClosure> closures =new LinkedHashMap<>();
 
-
+    public Map<String, RoomClosure> getClosures() { return closures; }
     public Map<String, Student> getStudents() { return students; }
     public Map<String, Room> getRooms() { return rooms; }
     public Map<String, StudentAvailability> getAvailability() { return availability; }
@@ -47,6 +48,7 @@ public final class CampusPlanData {
             copy.availability.put(id, cloned);
         });
         events.forEach((id, e) -> copy.events.put(id, new Event(e)));
+        copy.closures.putAll(closures); //roomClosure and TimeInterval are immutable
         return copy;
     }
     public void restoreFrom(CampusPlanData source) {
@@ -56,14 +58,22 @@ public final class CampusPlanData {
         rooms.clear();
         availability.clear();
         events.clear();
-
+        closures.clear();
         students.putAll(copy.students);
         rooms.putAll(copy.rooms);
         availability.putAll(copy.availability);
         events.putAll(copy.events);
+        closures.putAll(copy.closures);
     }
-    
-
+    //true if any closure overlaps the slot in that room, so overlapping closures act as a union
+    public boolean isRoomClosed(String roomId, TimeInterval slot){
+        for (RoomClosure c:closures.values()){
+            if (c.blocks(roomId, slot)){
+                return true;
+            }
+        }
+        return false;
+    }
 
     public void loadSeedIfEmpty(CampusPlanData source) {
         Validation.require(isEmpty(), "seed", "Seed data can only be loaded into an empty application.");
@@ -73,5 +83,6 @@ public final class CampusPlanData {
         rooms.putAll(copy.rooms);
         availability.putAll(copy.availability);
         events.putAll(copy.events);
+        closures.putAll(copy.closures);
     }
 }
