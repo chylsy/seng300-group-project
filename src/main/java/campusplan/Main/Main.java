@@ -35,6 +35,8 @@ import campusplan.service.SchedulingService;
 import campusplan.service.StorageService;
 import campusplan.service.StudentService;
 import campusplan.service.AttendanceService;
+import campusplan.domain.RoomClosure;
+import campusplan.service.ClosureService;
 
 public class Main {
     private final CommandHistory history;
@@ -46,6 +48,7 @@ public class Main {
     private final SchedulingService schedulingService;
     private final AttendanceService attendanceService;
     private final EventRosterService eventRosterService;
+    private final ClosureService closureService;
 
     /** Where the app's data is saved between runs (as per FR-03) */
     private static final Path DATA_FILE = Path.of("data", "campusplan.json");
@@ -66,6 +69,7 @@ public class Main {
         schedulingService = new SchedulingService(data, new AvailabilityEligibilityRule(data));
         attendanceService = new AttendanceService(data);
         eventRosterService = new EventRosterService(data);
+        closureService = new ClosureService(data, ids);
     }
 
     public static void main(String[] args) {
@@ -138,6 +142,9 @@ public class Main {
                     case "6":
                         manageEventRoster();
                         break;
+                    case "7":
+                        manageClosures();
+                        break;
                     case "5":
                         saveData();
                         break;
@@ -169,6 +176,7 @@ public class Main {
         System.out.println("3. Manage availability");
         System.out.println("4. Manage draft events");
         System.out.println("6. Event list and roster (FR-07)");
+        System.out.println("7. Manage room closures");
         System.out.println("5. Save data");
         System.out.println("u. Undo last change");
         System.out.println("r. Redo last undone change");
@@ -396,6 +404,76 @@ public class Main {
             System.out.println(room);
         }
     }
+
+    // ==================== ROOM CLOSURES ====================
+    private void manageClosures(){
+        boolean managing =true;
+        while (managing) {
+            System.out.println("\n=== Manage Room Closures ===");
+            System.out.println("1. Add closure");
+            System.out.println("2. Remove closure");
+            System.out.println("3. List closures");
+            System.out.println("0. Back to main menu");
+            System.out.print("Select an option: ");
+            switch (scanner.nextLine().trim()) {
+                case "1":
+                    addClosure();
+                    break;
+                case "2":
+                    removeClosure();
+                    break;
+                case "3":
+                    listClosures();
+                    break;
+                case "0":
+                    managing=false;
+                    break;
+                default: System.out.println("Invalid option. Try again.");
+            }
+        }
+    }
+
+    private void addClosure() {
+        try {
+            System.out.print("Enter room ID: ");
+            String roomId=scanner.nextLine().trim();
+            TimeInterval interval=readTimeInterval();
+            RoomClosure closure = history.run("Add closure",() -> closureService.addClosure(roomId, interval));
+            System.out.println("Closure added: " + describeClosure(closure));
+        }
+        catch (IllegalArgumentException|CampusPlanException e){
+            System.out.println("Could not add closure: "+e.getMessage());
+        }
+    }
+
+    private void removeClosure() {
+        try {
+            System.out.print("Enter closure ID: ");
+            String id=scanner.nextLine().trim();
+            history.run("Remove closure",() -> closureService.removeClosure(id));
+            System.out.println("Closure removed.");
+        }
+        catch (CampusPlanException e){
+            System.out.println("Could not remove closure: "+e.getMessage());
+        }
+    }
+
+    private void listClosures() {
+        List<RoomClosure> closures=closureService.listAll();
+        System.out.println("\n=== Room Closures ===");
+        if (closures.isEmpty()){
+            System.out.println("No closures recorded.");
+            return;
+        }
+        for (RoomClosure c:closures){
+            System.out.println(describeClosure(c));
+        }
+    }
+
+    private String describeClosure(RoomClosure c){
+        return c.getId()+" | room " +c.getRoomId()+ " | "+describeSlot(c.getInterval());
+    }
+
 
     // ==================== AVAILABILITY ====================
 
