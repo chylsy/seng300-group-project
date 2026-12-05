@@ -1,5 +1,20 @@
 # Changelog
 
+## Project Milestone 3
+
+### Ramsha Oad - (CR-01 Room Closure)
+- Room closures (CR-01): `RoomClosure` model, closure storage and a shared `isRoomClosed(roomId, slot)` check in `CampusPlanData`, and `ClosureService` to add, remove, list and check closures. Duplicate closures are rejected, and overlapping closures act as their union. ([#60](https://github.com/chylsy/seng300-group-project/issues/60), [#61](https://github.com/chylsy/seng300-group-project/issues/61), [#62](https://github.com/chylsy/seng300-group-project/issues/62))
+- Main menu option 7, "Manage room closures", with add, remove and list. Changes go through the undo history. (issue number once created)
+- `ClosureServiceTest` covering closure rules, boundaries, union behavior, `deepCopy`, preserved events and responses, and undo/redo. ([#63](https://github.com/chylsary/seng300-group-project/issues/63))
+
+### Changed
+- `CampusPlanData.deepCopy()`, `restoreFrom()` and `loadSeedIfEmpty()` now include closures, so undo and redo restore them.
+
+### Design notes
+- NEEDS_REPLAN stays derived from current closures and is not stored on `Event`.
+
+
+
 ## Project Milestone 2:
 
 ### Delivered features
