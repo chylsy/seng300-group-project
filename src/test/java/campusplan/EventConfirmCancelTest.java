@@ -3,6 +3,8 @@ package campusplan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
 import campusplan.domain.RoomClosure;
@@ -155,5 +157,22 @@ class EventConfirmCancelTest {
 
         assertThrows(ValidationException.class, () -> service.confirm(draft.getId(), "R1", SLOT));
         assertStillDraft();
+    }
+
+    @Test
+    void scheduledEventInAClosedRoomNeedsReplan() {
+        service.confirm(draft.getId(), "R1", SLOT);                          //scheduled first
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));   //then the room closes
+
+        assertTrue(service.needsReplan(draft));
+    }
+
+    @Test
+    void flagClearsWhenTheClosureIsRemoved() {
+        service.confirm(draft.getId(), "R1", SLOT);
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+        data.getClosures().remove("CL1");                                    //the closure is removed
+
+        assertFalse(service.needsReplan(draft));
     }
 }

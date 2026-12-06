@@ -92,6 +92,12 @@ public class EventPlanningService {
         return event;
     }
 
+    //true if the event is SCHEDULED and its room is closed during its slot
+    public boolean needsReplan(Event event) {
+        return event.getStatus() == EventStatus.SCHEDULED
+                && data.isRoomClosed(event.getRoomId(), event.getSlot());
+    }
+
     //the event with this id, or NotFoundException
     public Event get(String id) {
         Event event = data.getEvents().get(id);
