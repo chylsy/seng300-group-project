@@ -175,4 +175,17 @@ class EventConfirmCancelTest {
 
         assertFalse(service.needsReplan(draft));
     }
+
+    @Test
+    void listsOnlyTheScheduledEventsInClosedRooms() {
+        service.confirm(draft.getId(), "R1", SLOT);                          //this one will be flagged
+        Event other = service.createDraft(new EventDraftRequest("Other", List.of("s1", "s2", "s3"),
+                DAY, DAY, 60, Set.of(RoomFeature.PROJECTOR), 2));            //this one stays a DRAFT
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+
+        List<Event> flagged = service.eventsNeedingReplan();
+
+        assertEquals(1, flagged.size());
+        assertEquals(draft, flagged.get(0));
+    }
 }

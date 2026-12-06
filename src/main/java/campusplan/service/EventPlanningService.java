@@ -98,6 +98,17 @@ public class EventPlanningService {
                 && data.isRoomClosed(event.getRoomId(), event.getSlot());
     }
 
+    //all SCHEDULED events whose room is closed during their slot
+    public List<Event> eventsNeedingReplan() {
+        List<Event> flagged = new ArrayList<>();
+        for (Event event : data.getEvents().values()) {
+            if (needsReplan(event)) {
+                flagged.add(event);
+            }
+        }
+        return flagged;
+    }
+
     //the event with this id, or NotFoundException
     public Event get(String id) {
         Event event = data.getEvents().get(id);
