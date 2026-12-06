@@ -72,6 +72,7 @@ public class EventPlanningService {
         requireSlotInOpeningHours(slot);
         requireRoomHoldsInvitees(event, room);
         requireRoomHasFeatures(event, room);
+        requireRoomOpen(room, slot);
         requireRoomFree(room, slot);
         requireEnoughEligible(event, slot);
         event.schedule(roomId, slot);   //the only change, at the very end
@@ -160,6 +161,13 @@ public class EventPlanningService {
             if (scheduled && sameRoom && slot.overlaps(other.getSlot())) {
                 throw new ValidationException("roomId", "Room is already booked at that time");
             }
+        }
+    }
+
+    //throws if the room is closed at that time
+    private void requireRoomOpen(Room room, TimeInterval slot) {
+        if (data.isRoomClosed(room.getId(), slot)) {
+            throw new ValidationException("roomId", "Room is closed at that time");
         }
     }
 

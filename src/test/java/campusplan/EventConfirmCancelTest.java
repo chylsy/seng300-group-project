@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
+import campusplan.domain.RoomClosure;
 
 import campusplan.domain.CampusPlanData;
 import campusplan.domain.Event;
@@ -146,5 +147,13 @@ class EventConfirmCancelTest {
                 DAY, DAY, 60, Set.of(RoomFeature.PROJECTOR), 2));
         service.confirm(other.getId(), "R1", SLOT);   //would throw if the cancelled event still held R1
         assertEquals(EventStatus.SCHEDULED, other.getStatus());
+    }
+
+    @Test
+    void confirmFailsWhenRoomIsClosed() {
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));   //R1 is closed at the slot
+
+        assertThrows(ValidationException.class, () -> service.confirm(draft.getId(), "R1", SLOT));
+        assertStillDraft();
     }
 }
