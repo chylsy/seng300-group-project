@@ -601,6 +601,7 @@ public class Main {
             System.out.println("7. Cancel event");
             System.out.println("8. Record attendance response");
             System.out.println("9. View responses");
+            System.out.println("10. View events needing replan");
             System.out.println("0. Back to main menu");
             System.out.print("Select an option: ");
 
@@ -634,6 +635,9 @@ public class Main {
 
                 case "9":
                     viewResponses();
+                    break;
+                case "10":
+                    viewEventsNeedingReplan();
                     break;
                 case "0":
                     managing = false;
@@ -914,6 +918,20 @@ public class Main {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
                     "Please enter a valid whole number.");
+        }
+    }
+
+    private void viewEventsNeedingReplan() {
+        List<Event> flagged = eventPlanningService.eventsNeedingReplan();
+
+        System.out.println("\n=== Events needing replan ===");
+        if (flagged.isEmpty()) {
+            System.out.println("No events need replanning.");
+            return;
+        }
+
+        for (Event event : flagged) {
+            displayEvent(event);
         }
     }
 
