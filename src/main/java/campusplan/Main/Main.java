@@ -939,6 +939,10 @@ public class Main {
                 "Scheduled slot: " + (event.getSlot() == null
                         ? "Not scheduled"
                         : event.getSlot()));
+
+        if (eventPlanningService.needsReplan(event)) {
+            System.out.println("Replan status: NEEDS_REPLAN (its room is closed at this time)");
+        }
     }
 
     // ==================== EVENT ROSTER (FR-07) ====================
