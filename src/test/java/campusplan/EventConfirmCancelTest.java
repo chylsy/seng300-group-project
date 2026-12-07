@@ -165,6 +165,9 @@ class EventConfirmCancelTest {
         data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));   //then the room closes
 
         assertTrue(service.needsReplan(draft));
+        assertEquals(EventStatus.SCHEDULED, draft.getStatus());
+        assertEquals("R1", draft.getRoomId());
+        assertEquals(SLOT, draft.getSlot());
     }
 
     @Test
