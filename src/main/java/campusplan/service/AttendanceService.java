@@ -196,6 +196,12 @@ public class AttendanceService {
         }
     }
 
+    /**
+     * Prevents attendance acceptance for events whose scheduled
+     * room is currently closed.
+     *
+     * @param event the event being accepted
+     */
     private void validateRoomNotClosed(Event event) {
         if (data.isRoomClosed(event.getRoomId(), event.getSlot())) {
             throw new ValidationException(
