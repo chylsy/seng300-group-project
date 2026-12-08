@@ -38,6 +38,10 @@ public class TimeInterval {
         this.start  = start;
         this.end    = end;
     }
+    public boolean sameInterval(TimeInterval other) {
+        return other != null && date.equals(other.date) && start.equals(other.start) && end.equals(other.end);
+    }
+
 
     /**
      * This method determines if two time intervals overlap
