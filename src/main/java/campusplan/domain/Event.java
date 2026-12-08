@@ -2,6 +2,7 @@ package campusplan.domain;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ public class Event {
     private int minAttendance;
     private EventStatus status;
     private final Map<String, String> responses = new HashMap<>(); //studentId -> answer, empty for now
+    private final List<ReschedulingRecord> reschedulingHistory = new ArrayList<>();
     private String roomId;                 //null until scheduling picks a room
     private TimeInterval slot;             //null until scheduling picks a time
 
@@ -46,6 +48,7 @@ public class Event {
         this.minAttendance = other.minAttendance;
         this.status = other.status;
         this.responses.putAll(other.responses); //new map with the same entries
+        this.reschedulingHistory.addAll(other.reschedulingHistory);
         this.roomId = other.roomId;
         this.slot = other.slot;
     }
@@ -85,6 +88,34 @@ public class Event {
     public Map<String, String> getResponses() { return responses; }
     public String getRoomId() { return roomId; }
     public TimeInterval getSlot() { return slot; }
+
+    public List<ReschedulingRecord> getReschedulingHistory() {
+        return List.copyOf(reschedulingHistory);
+    }
+
+    public void replacePlan(String roomId, TimeInterval slot) {
+        Validation.require(status == EventStatus.SCHEDULED, "status", "Only scheduled events can be replanned");
+        Validation.require(roomId != null && !roomId.isBlank() && slot != null,
+                "schedule", "A room and a time slot are required");
+        Validation.require(!hasPlan(roomId, slot), "schedule", "Choose a different room or time");
+        reschedulingHistory.add(new ReschedulingRecord(this.roomId, this.slot, responses));
+        if (!this.slot.sameInterval(slot)) {
+            responses.replaceAll((studentId, response) -> PENDING);
+        }
+        this.roomId = roomId;
+        this.slot = slot;
+    }
+
+    public boolean hasPlan(String roomId, TimeInterval slot) {
+        return Objects.equals(this.roomId, roomId) && this.slot != null && this.slot.sameInterval(slot);
+    }
+
+    public static Event withReschedulingHistory(Event event, List<ReschedulingRecord> history) {
+        Event restored = new Event(event);
+        restored.reschedulingHistory.clear();
+        restored.reschedulingHistory.addAll(List.copyOf(history));
+        return restored;
+    }
 
     // check if event is draft
     public boolean isDraft() {
