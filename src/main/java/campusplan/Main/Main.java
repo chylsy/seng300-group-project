@@ -36,6 +36,7 @@ import campusplan.service.StorageService;
 import campusplan.service.StudentService;
 import campusplan.service.AttendanceService;
 import campusplan.domain.RoomClosure;
+import campusplan.domain.ReschedulingRecord;
 import campusplan.service.ClosureService;
 
 public class Main {
@@ -45,6 +46,7 @@ public class Main {
     private final RoomCatalogService roomCatalogService;
     private final AvailabilityService availabilityService;
     private final EventPlanningService eventPlanningService;
+    private final AvailabilityEligibilityRule eligibilityRule;
     private final SchedulingService schedulingService;
     private final AttendanceService attendanceService;
     private final EventRosterService eventRosterService;
@@ -64,7 +66,8 @@ public class Main {
         this.storage = storage;
         studentService = new StudentService(data, ids);
         roomCatalogService = new RoomCatalogService(data);
-        availabilityService = new AvailabilityService(data);
+        eligibilityRule = new AvailabilityEligibilityRule(data);
+        schedulingService = new SchedulingService(data, eligibilityRule);
         eventPlanningService = new EventPlanningService(data);
         schedulingService = new SchedulingService(data, new AvailabilityEligibilityRule(data));
         attendanceService = new AttendanceService(data);
@@ -599,6 +602,8 @@ public class Main {
             System.out.println("5. Get scheduling suggestions");
             System.out.println("6. Confirm event (choose room and time)");
             System.out.println("7. Cancel event");
+            System.out.println("p. Preview a replacement plan");
+            System.out.println("h. View rescheduling history");
             System.out.println("8. Record attendance response");
             System.out.println("9. View responses");
             System.out.println("0. Back to main menu");
@@ -627,6 +632,12 @@ public class Main {
                     break;
                 case "7":
                     cancelEvent();
+                    break;
+                case "p":
+                    previewReplacement();
+                    break;
+                case "h":
+                    showReschedulingHistory();
                     break;
                 case "8":
                     recordResponse();
@@ -702,6 +713,82 @@ public class Main {
             System.out.println("Could not edit draft event: " + e.getMessage());
         }
     }
+    private void previewReplacement() {
+        System.out.print("Event ID: ");
+        String eventId = scanner.nextLine().trim();
+        try {
+            Event event = eventPlanningService.get(eventId);
+            List<Suggestion> options = schedulingService.suggestReplacement(eventId).getTop();
+            if (options.isEmpty()) {
+                System.out.println("No other open room and time meets the event requirements.");
+                return;
+            }
+            for (int index = 0; index < options.size(); index++) {
+                Suggestion option = options.get(index);
+                System.out.println((index + 1) + ". " + option.getRoomId() + ", " + describeSlot(option.getSlot()));
+            }
+            int choice = readInteger("Choose a replacement to preview (0 to go back): ");
+            if (choice == 0) {
+                return;
+            }
+            if (choice < 1 || choice > options.size()) {
+                System.out.println("Invalid replacement choice.");
+                return;
+            }
+            Suggestion option = options.get(choice - 1);
+            System.out.println("Current: " + event.getRoomId() + ", " + describeSlot(event.getSlot()));
+            System.out.println("Proposed: " + option.getRoomId() + ", " + describeSlot(option.getSlot()));
+            System.out.println("Eligible: " + describeStudents(option.getEligibleIds()));
+            List<String> losingEligibility = event.getInviteeIds().stream()
+                    .filter(id -> eligibilityRule.ineligibleReason(event, id, event.getSlot()) == null)
+                    .filter(option.getIneligibleReasons()::containsKey)
+                    .toList();
+            System.out.println("Losing eligibility: "
+                    + (losingEligibility.isEmpty() ? "none" : describeStudents(losingEligibility)));
+            if (event.getSlot().sameInterval(option.getSlot())) {
+                System.out.println("All responses will be kept.");
+            } else {
+                System.out.println("All responses will be PENDING.");
+                for (String id : event.getInviteeIds()) {
+                    if (!Event.PENDING.equals(event.responseOf(id))) {
+                        System.out.println(describeStudent(id) + ": " + event.responseOf(id) + " -> PENDING");
+                    }
+                }
+            }
+            System.out.print("Confirm replacement? (y/n): ");
+            if (!scanner.nextLine().trim().equalsIgnoreCase("y")) {
+                System.out.println("Preview cancelled.");
+                return;
+            }
+            history.run("Confirm replacement", () ->
+                    eventPlanningService.confirmReplacement(eventId, option.getRoomId(), option.getSlot()));
+            System.out.println("Replacement confirmed. Use u/r on the main menu to undo or redo.");
+        } catch (CampusPlanException | IllegalArgumentException e) {
+            System.out.println("Could not replace plan: " + e.getMessage());
+        }
+    }
+
+    private void showReschedulingHistory() {
+        System.out.print("Event ID: ");
+        String eventId = scanner.nextLine().trim();
+        try {
+            Event event = eventPlanningService.get(eventId);
+            List<ReschedulingRecord> plans = event.getReschedulingHistory();
+            if (plans.isEmpty()) {
+                System.out.println("No rescheduling history.");
+                return;
+            }
+            for (ReschedulingRecord plan : plans) {
+                System.out.println("Previous plan: " + plan.roomId() + ", " + describeSlot(plan.slot()));
+                for (String id : event.getInviteeIds()) {
+                    System.out.println("  " + describeStudent(id) + ": " + plan.responses().get(id));
+                }
+            }
+        } catch (CampusPlanException e) {
+            System.out.println("Could not view history: " + e.getMessage());
+        }
+    }
+
 
     private void showSuggestions() {
         System.out.print("Enter the ID of the event to get suggestions for: ");
