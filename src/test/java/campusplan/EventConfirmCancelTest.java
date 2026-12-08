@@ -3,8 +3,11 @@ package campusplan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
+import campusplan.domain.RoomClosure;
 
 import campusplan.domain.CampusPlanData;
 import campusplan.domain.Event;
@@ -146,5 +149,79 @@ class EventConfirmCancelTest {
                 DAY, DAY, 60, Set.of(RoomFeature.PROJECTOR), 2));
         service.confirm(other.getId(), "R1", SLOT);   //would throw if the cancelled event still held R1
         assertEquals(EventStatus.SCHEDULED, other.getStatus());
+    }
+
+    @Test
+    void confirmFailsWhenRoomIsClosed() {
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));   //R1 is closed at the slot
+
+        assertThrows(ValidationException.class, () -> service.confirm(draft.getId(), "R1", SLOT));
+        assertStillDraft();
+    }
+
+    @Test
+    void scheduledEventInAClosedRoomNeedsReplan() {
+        service.confirm(draft.getId(), "R1", SLOT);                          //scheduled first
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));   //then the room closes
+
+        assertTrue(service.needsReplan(draft));
+        assertEquals(EventStatus.SCHEDULED, draft.getStatus());
+        assertEquals("R1", draft.getRoomId());
+        assertEquals(SLOT, draft.getSlot());
+    }
+
+    @Test
+    void flagClearsWhenTheClosureIsRemoved() {
+        service.confirm(draft.getId(), "R1", SLOT);
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+        data.getClosures().remove("CL1");                                    //the closure is removed
+
+        assertFalse(service.needsReplan(draft));
+    }
+
+    @Test
+    void listsOnlyTheScheduledEventsInClosedRooms() {
+        service.confirm(draft.getId(), "R1", SLOT);                          //this one will be flagged
+        Event other = service.createDraft(new EventDraftRequest("Other", List.of("s1", "s2", "s3"),
+                DAY, DAY, 60, Set.of(RoomFeature.PROJECTOR), 2));            //this one stays a DRAFT
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+
+        List<Event> flagged = service.eventsNeedingReplan();
+
+        assertEquals(1, flagged.size());
+        assertEquals(draft, flagged.get(0));
+    }
+
+    @Test
+    void oneClosureRemovedWhileAnotherStillOverlapsStaysFlagged() {
+        service.confirm(draft.getId(), "R1", SLOT);
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+        data.getClosures().put("CL2", new RoomClosure("CL2", "R1",
+                new TimeInterval(DAY, LocalTime.of(10, 30), LocalTime.of(11, 30))));
+
+        data.getClosures().remove("CL1");   //CL2 still overlaps the event
+
+        assertTrue(service.needsReplan(draft));
+    }
+
+    @Test
+    void draftAndCancelledEventsAreNeverFlagged() {
+        Event other = service.createDraft(new EventDraftRequest("Other", List.of("s1", "s2", "s3"),
+                DAY, DAY, 60, Set.of(RoomFeature.PROJECTOR), 2));
+        service.confirm(other.getId(), "R1", SLOT);
+        service.cancel(other.getId(), true);                                 //other is now CANCELLED
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1", SLOT));
+
+        assertFalse(service.needsReplan(draft));   //still a DRAFT
+        assertFalse(service.needsReplan(other));   //CANCELLED
+    }
+
+    @Test
+    void closureThatOnlyTouchesTheEventDoesNotFlagIt() {
+        service.confirm(draft.getId(), "R1", SLOT);   //10:00 to 11:00
+        data.getClosures().put("CL1", new RoomClosure("CL1", "R1",
+                new TimeInterval(DAY, LocalTime.of(11, 0), LocalTime.of(12, 0))));
+
+        assertFalse(service.needsReplan(draft));
     }
 }
