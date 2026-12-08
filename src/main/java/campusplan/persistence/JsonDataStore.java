@@ -274,12 +274,33 @@ public final class JsonDataStore implements DataStore {
                     }
 
                     arr.add(o);
+                    if (obj instanceof Event event) {
+                        o.add("reschedulingHistory", serializeReschedulingHistory(event));
+                    }
                 } catch (ReflectiveOperationException ignored) {
                 }
             }
         }
         return arr;
     }
+    private JsonArray serializeReschedulingHistory(Event event) {
+        JsonArray history = new JsonArray();
+        for (ReschedulingRecord plan : event.getReschedulingHistory()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("roomId", plan.roomId());
+            JsonObject slot = new JsonObject();
+            slot.addProperty("date", plan.slot().getDate().toString());
+            slot.addProperty("start", plan.slot().getStart().toString());
+            slot.addProperty("end", plan.slot().getEnd().toString());
+            entry.add("slot", slot);
+            JsonObject responses = new JsonObject();
+            plan.responses().forEach(responses::addProperty);
+            entry.add("responses", responses);
+            history.add(entry);
+        }
+        return history;
+    }
+
 
     // -------------------------------------------------------------------------
     // Deserialization
@@ -410,11 +431,40 @@ public final class JsonDataStore implements DataStore {
                     event.getResponses().put(entry.getKey(), response);
                 }
             }
+            if (o.has("reschedulingHistory")) {
+                event = Event.withReschedulingHistory(event,
+                        deserializeReschedulingHistory(array(o, "reschedulingHistory"), invitees, data));
+            }
 
             Validation.require(data.getEvents().putIfAbsent(eventId, event) == null,
                     "id", "Duplicate event ID.");
         }
     }
+    private List<ReschedulingRecord> deserializeReschedulingHistory(
+            JsonArray history, List<String> invitees, CampusPlanData data) {
+        List<ReschedulingRecord> plans = new ArrayList<>();
+        for (JsonElement row : history) {
+            JsonObject entry = object(row, "reschedulingHistory");
+            String roomId = text(entry, "roomId");
+            Validation.require(data.getRooms().containsKey(roomId), "roomId", "Unknown historical room.");
+            JsonObject slot = object(required(entry, "slot"), "slot");
+            TimeInterval interval = new TimeInterval(
+                    LocalDate.parse(text(slot, "date")),
+                    LocalTime.parse(text(slot, "start")),
+                    LocalTime.parse(text(slot, "end")));
+            Map<String, String> responses = new LinkedHashMap<>();
+            for (var response : object(required(entry, "responses"), "responses").entrySet()) {
+                String value = string(response.getValue(), "response");
+                Validation.require(invitees.contains(response.getKey())
+                                && Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),
+                        "responses", "Unknown invitee or invalid historical response.");
+                responses.put(response.getKey(), value);
+            }
+            plans.add(new ReschedulingRecord(roomId, interval, responses));
+        }
+        return plans;
+    }
+
 
     // -------------------------------------------------------------------------
     // Helper parsers
