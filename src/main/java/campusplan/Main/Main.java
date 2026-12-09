@@ -10,33 +10,13 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 import campusplan.command.CommandHistory;
-import campusplan.domain.CampusPlanData;
-import campusplan.domain.Event;
-import campusplan.domain.EventDraftRequest;
-import campusplan.domain.IdGenerator;
-import campusplan.domain.Room;
-import campusplan.domain.RoomFeature;
-import campusplan.domain.Student;
-import campusplan.domain.Suggestion;
-import campusplan.domain.SuggestionResult;
-import campusplan.domain.TimeInterval;
-import campusplan.domain.UuidIdGenerator;
+import campusplan.domain.*;
 import campusplan.error.CampusPlanException;
 import campusplan.error.DuplicateEmailException;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
 import campusplan.persistence.JsonDataStore;
-import campusplan.service.AvailabilityEligibilityRule;
-import campusplan.service.AvailabilityService;
-import campusplan.service.EventPlanningService;
-import campusplan.service.EventRosterService;
-import campusplan.service.RoomCatalogService;
-import campusplan.service.SchedulingService;
-import campusplan.service.StorageService;
-import campusplan.service.StudentService;
-import campusplan.service.AttendanceService;
-import campusplan.domain.RoomClosure;
-import campusplan.service.ClosureService;
+import campusplan.service.*;
 
 public class Main {
     private final CommandHistory history;
@@ -49,6 +29,7 @@ public class Main {
     private final AttendanceService attendanceService;
     private final EventRosterService eventRosterService;
     private final ClosureService closureService;
+    private final ReplanService replanService;
 
     /** Where the app's data is saved between runs (as per FR-03) */
     private static final Path DATA_FILE = Path.of("data", "campusplan.json");
@@ -70,6 +51,7 @@ public class Main {
         attendanceService = new AttendanceService(data);
         eventRosterService = new EventRosterService(data);
         closureService = new ClosureService(data, ids);
+        replanService = new ReplanService(data);
     }
 
     public static void main(String[] args) {
@@ -602,6 +584,7 @@ public class Main {
             System.out.println("8. Record attendance response");
             System.out.println("9. View responses");
             System.out.println("10. View events needing replan");
+            System.out.println("11. Confirm replacement plan");
             System.out.println("0. Back to main menu");
             System.out.print("Select an option: ");
 
@@ -638,6 +621,9 @@ public class Main {
                     break;
                 case "10":
                     viewEventsNeedingReplan();
+                    break;
+                case "11":
+                    confirmReplacement();
                     break;
                 case "0":
                     managing = false;
@@ -932,6 +918,38 @@ public class Main {
 
         for (Event event : flagged) {
             displayEvent(event);
+        }
+    }
+
+    private void confirmReplacement() {
+
+        try {
+
+            System.out.print("Event ID: ");
+            String eventId = scanner.nextLine().trim();
+
+            System.out.print("New Room ID: ");
+            String roomId = scanner.nextLine().trim();
+
+            TimeInterval slot = readTimeInterval();
+
+            PreviewReplacement preview =
+                    replanService.preview(
+                            eventId,
+                            roomId,
+                            slot);
+
+            replanService.confirmReplacement(
+                    preview);
+
+            System.out.println(
+                    "Replacement confirmed.");
+
+        } catch (RuntimeException e) {
+
+            System.out.println(
+                    "Could not confirm replacement: "
+                            + e.getMessage());
         }
     }
 
