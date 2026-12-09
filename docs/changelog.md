@@ -13,6 +13,26 @@
 ### Design notes
 - NEEDS_REPLAN stays derived from current closures and is not stored on `Event`.
 
+## Nadine Torres - (CR-02 preview screen and replan)
+- Replacement alternatives (CR-02): 'SchedulingService.suggestReplacements(eventId)' lists five replacement plans for SCHEDULED events using its original invitees, duration, features, min attendance, and date window. The current room and time are excluded and the events own reservation does not conflict with it. Draft, cancelled, and unknown events are rejected.([#70](https://github.com/chylsy/seng300-group-project/commit/feff77ad5b8255e50aedef21844597d4a3898109))
+
+- Replacement Preview (CR-02): 'PreviewReplacement' and 'SchedulingService.replacementPreview(eventId,roomId,slot)' shows current and proposed room and time, eligible students, students losing eligibility, and responses that would reset to PENDING when date or time changes. Room only change will keep all responses. Preview screen changes no data.([#70](https://github.com/chylsy/seng300-group-project/commit/feff77ad5b8255e50aedef21844597d4a3898109))
+
+- menu option 11."Replan a scheduled event": lists alternatives, previews the chosen one before asking for confirmation. when no alternatives are valid, it shows rejection counts and offers the option to keep or cancel the event.([#70](https://github.com/chylsy/seng300-group-project/commit/feff77ad5b8255e50aedef21844597d4a3898109))
+
+- 'ReplacementAndPreviewTest' unit tests covering AC-10-1 to AC-10-12. tests the excluded plans, rejected rooms/events, eligibility changes, response resets, previews change no data, no result case.([#70](https://github.com/chylsy/seng300-group-project/commit/feff77ad5b8255e50aedef21844597d4a3898109))
+
+## Changed 
+
+- 'SuggestionGenerator': added new 'generate(event, excludedRoomId, excludedSlot)' - skips one room and time
+- 'SchedulingService': now keeps the 'eligibilityRule' so the preview can check each student at the proposed and current times
+
+## Design notes 
+- replacement alternatives reuse FR04 suggestion instead of a separate search so that both use the same room eligibility and rules
+- preview is a read only screen that does not change data. applying the replacement is a separate confirm step
+- responses only reset with date or time changes. 
+
+
 
 
 ## Project Milestone 2:
