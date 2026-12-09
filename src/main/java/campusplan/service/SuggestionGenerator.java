@@ -57,6 +57,14 @@ public class SuggestionGenerator {
     }
 
     public SuggestionResult generate(Event event){
+        return generate(event, false);
+    }
+
+    public SuggestionResult generateReplacement(Event event) {
+        return generate(event, true);
+    }
+
+    private SuggestionResult generate(Event event, boolean replacement) {
         Objects.requireNonNull(event, "event");
 
         List<Room> rooms=new ArrayList<>(data.getRooms().values());
@@ -74,7 +82,11 @@ public class SuggestionGenerator {
                 LocalTime start = LocalTime.of(minute /60,minute%60);
                 TimeInterval slot = new TimeInterval(day, start, start.plusMinutes(duration));
                 for (Room room :rooms){
-                    if (!roomFits(room, event) || isBooked(booked.get(room.getId()), slot)){
+                    if (replacement && event.hasPlan(room.getId(), slot)) {
+                        continue;
+                    }
+                    if (!roomFits(room, event) || isBooked(booked.get(room.getId()), slot)
+                            || data.isRoomClosed(room.getId(), slot)) {
                         rejectedForRoom++;
                         continue;
                     }
