@@ -1,2 +1,2 @@
 issue_id,severity,description,workaround,status
-KI-04,Medium,Replacement-plan preview does not identify students losing eligibility,None,Open
+KI-01,Low,Replacement-plan history is not displayed through the CLI,None,Open
