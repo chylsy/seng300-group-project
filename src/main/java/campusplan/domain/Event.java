@@ -145,10 +145,11 @@ public class Event {
     }
 
     /**
-     * Helper function for CR-01 [to edit more later]
-     * @param roomId
-     * @param slot
-     */
+     * Updates the room and time of a scheduled event.
+     * Used when an organizer confirms a replacement plan.
+     * @param roomId the replacement room assigned to the event
+     * @param slot the replacement time interval
+     * */
     public void reschedule(
             String roomId,
             TimeInterval slot) {
