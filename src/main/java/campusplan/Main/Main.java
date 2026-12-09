@@ -15,6 +15,7 @@ import campusplan.domain.Event;
 import campusplan.domain.EventDraftRequest;
 import campusplan.domain.IdGenerator;
 import campusplan.domain.Room;
+import campusplan.domain.RoomClosure;
 import campusplan.domain.RoomFeature;
 import campusplan.domain.PreviewReplacement;
 import campusplan.domain.Student;
@@ -22,7 +23,6 @@ import campusplan.domain.Suggestion;
 import campusplan.domain.SuggestionResult;
 import campusplan.domain.TimeInterval;
 import campusplan.domain.UuidIdGenerator;
-import campusplan.domain.*;
 import campusplan.error.CampusPlanException;
 import campusplan.error.DuplicateEmailException;
 import campusplan.error.NotFoundException;
@@ -781,9 +781,8 @@ public class Main {
             System.out.print("\nConfirm this replacement? (y/n): ");
             if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
 
-                // ** TODO: call the  confirm method **
-
-                System.out.println("TODO");
+                history.run("Confirm replacement", () -> replanService.confirmReplacement(preview));
+                System.out.println("Replacement confirmed.");
             } else {
                 System.out.println("Preview CANCELLED. Nothing was changed.");
             }
