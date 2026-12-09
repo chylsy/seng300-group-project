@@ -13,6 +13,19 @@
 ### Design notes
 - NEEDS_REPLAN stays derived from current closures and is not stored on `Event`.
 
+### Sara Affara - (CR-01 Attendance + CR-02 Replacement Confirmation)
+- Added closure-aware attendance validation in `AttendanceService`. ACCEPTED responses are now rejected for events whose room is closed during the scheduled time and therefore require replanning. (https://github.com/chylsy/seng300-group-project/commit/44e9d08f928164d70a52ab46cec55723b56a6528)
+- Added `ReplanService` and `ReplanHistory` to support replacement-plan confirmation. Room-only replacements preserve attendance responses, while date or time changes reset responses to PENDING as required by CR-02. (https://github.com/chylsy/seng300-group-project/commit/5be7a84a9634bb557d4de07699741afacddd61ec)
+- Added "Replan a scheduled event" to the draft-events menu, including replacement previews, replacement confirmation, and keep-or-cancel handling when no valid replacement exists. (https://github.com/chylsy/seng300-group-project/commit/7ec287a690029cf55e4b5fb7828ddad1c9efebd8)
+
+### Changed
+- Updated attendance validation to enforce CR-01 room-closure rules before recording ACCEPTED responses.
+- Added replacement-plan preview and confirmation support to the CLI workflow for scheduled events requiring replanning.
+
+### Design notes
+- Attendance acceptances remain separate from closure management. Closure checks are performed during attendance validation rather than storing an additional event state.
+- Response handling during replanning follows CR-02 rules: room-only changes preserve responses, while date or time changes reset responses to PENDING.
+
 ## Nadine Torres - (CR-02 preview screen and replan)
 - Replacement alternatives (CR-02): 'SchedulingService.suggestReplacements(eventId)' lists five replacement plans for SCHEDULED events using its original invitees, duration, features, min attendance, and date window. The current room and time are excluded and the events own reservation does not conflict with it. Draft, cancelled, and unknown events are rejected.([#70](https://github.com/chylsy/seng300-group-project/commit/feff77ad5b8255e50aedef21844597d4a3898109))
 
