@@ -65,7 +65,7 @@ Answer **y** to load the sample students, rooms, availability and events. Seed d
 
 `sample-data/no-suggestions.json` is an additional dataset for testing the no-suggestion case.
 
-`sample-data/p2-baseline.json` is a larger dataset for demonstrating P2 features.
+`sample-data/p2-baseline.json` is a saved P2 file, kept for testing that P3 loads older save files.
 
 ## Reset and Backup
 
@@ -97,13 +97,17 @@ Dependencies point downward: the CLI calls services, services use the domain mod
 - Every pull request includes a test log from `./mvnw clean test`.
 - Releases are tagged `p1`, `p2` and `p3`.
 
+## Using P3 Features
+
+- **Room closures (CR-01):** main menu **7. Manage room closures** → add, remove or list closures. Closures use the same time rules as availability (08:00–22:00, 30-minute steps).
+- **Events needing replan:** **4. Manage draft events → 10. View events needing replan** lists SCHEDULED events that overlap a closure.
+- **Replacement plans (CR-02):** **4 → 11. Replan a scheduled event** shows alternatives, a preview of what changes, then asks to confirm. Undo (**u**) and redo (**r**) work on confirmed replacements.
+- **Loading P2 data:** copy `sample-data/p2-baseline.json` to `data/campusplan.json` and start the app.
+
 ## Known Limitations
 
-- Scheduling suggestions (FR-04) are available from **4. Manage draft events → 5. Get scheduling suggestions**.
-- Confirm/cancel (FR-05) is available from **4. Manage draft events → 6. Confirm event** and **7. Cancel event**.
-- Attendance responses (FR-06) are available from **4. Manage draft events → 8. Record attendance response** and **9. View attendance responses**.
-- Undo/redo (FR-08) is available from the main menu with **u** (undo) and **r** (redo). Confirm, cancel and attendance responses are not yet undoable.
+- P2 save files load because the data format is unchanged; a separate format version and automatic backup before the first migrated save are not implemented.
 - Editing availability does not yet check for existing ACCEPTED responses.
-- Event listing and roster CSV export (FR-07) are in progress.
+- See `docs/known_issues.csv` for open defects.
 - Data is only saved when the user chooses to save.
 - The command-line interface is English only.
