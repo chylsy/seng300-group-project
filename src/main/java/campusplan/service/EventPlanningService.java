@@ -78,6 +78,30 @@ public class EventPlanningService {
         event.schedule(roomId, slot);   //the only change, at the very end
         return event;
     }
+    public Event confirmReplacement(String eventId, String roomId, TimeInterval slot) {
+        Event event = get(eventId);
+        if (event.getStatus() != EventStatus.SCHEDULED) {
+            throw new ValidationException("status", "Only scheduled events can be replanned");
+        }
+        Room room = requireRoom(roomId);
+        requireSlot(slot);
+        if (event.hasPlan(roomId, slot)) {
+            throw new ValidationException("schedule", "Choose a different room or time");
+        }
+        requireSlotMatchesDuration(event, slot);
+        requireSlotInWindow(event, slot);
+        requireSlotInOpeningHours(slot);
+        requireRoomHoldsInvitees(event, room);
+        requireRoomHasFeatures(event, room);
+        requireRoomFree(room, slot, event);
+        if (data.isRoomClosed(roomId, slot)) {
+            throw new ValidationException("roomId", "Room is closed at that time");
+        }
+        requireEnoughEligible(event, slot);
+        event.replacePlan(roomId, slot);
+        return event;
+    }
+
 
     //cancels a scheduled event and frees its room, or throws and changes nothing
     public Event cancel(String eventId, boolean confirmed) {
@@ -172,10 +196,14 @@ public class EventPlanningService {
 
     //no other scheduled event may use this room at an overlapping time
     private void requireRoomFree(Room room, TimeInterval slot) {
+        requireRoomFree(room, slot, null);
+    }
+
+    private void requireRoomFree(Room room, TimeInterval slot, Event ignoredEvent) {
         for (Event other : data.getEvents().values()) {
             boolean sameRoom = room.getId().equals(other.getRoomId());
             boolean scheduled = other.getStatus() == EventStatus.SCHEDULED;
-            if (scheduled && sameRoom && slot.overlaps(other.getSlot())) {
+            if (other != ignoredEvent && scheduled && sameRoom && slot.overlaps(other.getSlot())) {
                 throw new ValidationException("roomId", "Room is already booked at that time");
             }
         }

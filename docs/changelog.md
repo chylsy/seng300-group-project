@@ -32,6 +32,11 @@
 - preview is a read only screen that does not change data. applying the replacement is a separate confirm step
 - responses only reset with date or time changes. 
 
+### Parth Singh — CR-02 Replacement History and Undo/Redo
+
+- Connected replacement confirmation to the undo/redo history so the reservation, attendance responses, and rescheduling history are restored together.
+- Added read-only rescheduling history that survives a restart. A date or time change resets responses to `PENDING`, while a room-only change keeps them.
+- Added `ReplanningHistoryTest` to cover undo and redo, rejected replacements, and saving and reloading history. [PR #73](https://github.com/chylsy/seng300-group-project/pull/74)
 
 
 

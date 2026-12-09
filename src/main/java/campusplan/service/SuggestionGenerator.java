@@ -80,7 +80,8 @@ public class SuggestionGenerator {
                     if (room.getId().equals(excludedRoomId)&& SchedulingService.sameSlot(slot, excludedSlot)){
                         continue;
                     }
-                    if (!roomFits(room, event) || isBooked(booked.get(room.getId()), slot)){
+                    if (!roomFits(room, event) || isBooked(booked.get(room.getId()), slot)
+                            || data.isRoomClosed(room.getId(), slot)) {
                         rejectedForRoom++;
                         continue;
                     }
