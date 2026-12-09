@@ -72,6 +72,7 @@ public class EventPlanningService {
         requireSlotInOpeningHours(slot);
         requireRoomHoldsInvitees(event, room);
         requireRoomHasFeatures(event, room);
+        requireRoomOpen(room, slot);
         requireRoomFree(room, slot);
         requireEnoughEligible(event, slot);
         event.schedule(roomId, slot);   //the only change, at the very end
@@ -113,6 +114,23 @@ public class EventPlanningService {
         }
         event.cancel();
         return event;
+    }
+
+    //true if the event is SCHEDULED and its room is closed during its slot
+    public boolean needsReplan(Event event) {
+        return event.getStatus() == EventStatus.SCHEDULED
+                && data.isRoomClosed(event.getRoomId(), event.getSlot());
+    }
+
+    //all SCHEDULED events whose room is closed during their slot
+    public List<Event> eventsNeedingReplan() {
+        List<Event> flagged = new ArrayList<>();
+        for (Event event : data.getEvents().values()) {
+            if (needsReplan(event)) {
+                flagged.add(event);
+            }
+        }
+        return flagged;
     }
 
     //the event with this id, or NotFoundException
@@ -188,6 +206,13 @@ public class EventPlanningService {
             if (other != ignoredEvent && scheduled && sameRoom && slot.overlaps(other.getSlot())) {
                 throw new ValidationException("roomId", "Room is already booked at that time");
             }
+        }
+    }
+
+    //throws if the room is closed at that time
+    private void requireRoomOpen(Room room, TimeInterval slot) {
+        if (data.isRoomClosed(room.getId(), slot)) {
+            throw new ValidationException("roomId", "Room is closed at that time");
         }
     }
 

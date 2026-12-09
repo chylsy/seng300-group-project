@@ -96,7 +96,7 @@ class ReplanningHistoryTest {
     @Test
     void rejectionLeavesPlanAndRedoAvailable() {
         var scheduling = new SchedulingService(data, new AvailabilityEligibilityRule(data));
-        assertTrue(scheduling.suggestReplacement("E1").getTop().stream()
+        assertTrue(scheduling.suggestReplacements("E1").getTop().stream()
                 .anyMatch(option -> option.getRoomId().equals("R2") && option.getSlot().sameInterval(ORIGINAL)));
         replace("R1", LATER);
         assertTrue(history.undo());
@@ -111,7 +111,7 @@ class ReplanningHistoryTest {
     @Test
     void replacementSuggestionsOmitCurrentPlanAndClosedRooms() {
         closures.addClosure("R2", ORIGINAL);
-        var result = new SchedulingService(data, new AvailabilityEligibilityRule(data)).suggestReplacement("E1");
+        var result = new SchedulingService(data, new AvailabilityEligibilityRule(data)).suggestReplacements("E1");
         assertTrue(result.hasSuggestions());
         assertTrue(result.getTop().stream().noneMatch(option ->
                 current().hasPlan(option.getRoomId(), option.getSlot())

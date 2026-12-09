@@ -9,7 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
-import campusplan.command.CommandHistory;
+
 import campusplan.domain.CampusPlanData;
 import campusplan.domain.Event;
 import campusplan.domain.EventDraftRequest;
@@ -17,40 +17,30 @@ import campusplan.domain.IdGenerator;
 import campusplan.domain.Room;
 import campusplan.domain.RoomFeature;
 import campusplan.domain.Student;
-import campusplan.domain.Suggestion;
-import campusplan.domain.SuggestionResult;
 import campusplan.domain.TimeInterval;
 import campusplan.domain.UuidIdGenerator;
 import campusplan.error.CampusPlanException;
 import campusplan.error.DuplicateEmailException;
 import campusplan.error.NotFoundException;
-import campusplan.error.ValidationException;
 import campusplan.persistence.JsonDataStore;
-import campusplan.service.AvailabilityEligibilityRule;
 import campusplan.service.AvailabilityService;
 import campusplan.service.EventPlanningService;
-import campusplan.service.EventRosterService;
 import campusplan.service.RoomCatalogService;
-import campusplan.service.SchedulingService;
 import campusplan.service.StorageService;
 import campusplan.service.StudentService;
-import campusplan.service.AttendanceService;
-import campusplan.domain.RoomClosure;
-import campusplan.domain.ReschedulingRecord;
-import campusplan.service.ClosureService;
+import campusplan.domain.Suggestion;
+import campusplan.domain.SuggestionResult;
+import campusplan.service.SchedulingService;
+import campusplan.service.AvailabilityEligibilityRule;
 
 public class Main {
-    private final CommandHistory history;
     private final Scanner scanner;
     private final StudentService studentService;
     private final RoomCatalogService roomCatalogService;
     private final AvailabilityService availabilityService;
     private final EventPlanningService eventPlanningService;
-    private final AvailabilityEligibilityRule eligibilityRule;
     private final SchedulingService schedulingService;
-    private final AttendanceService attendanceService;
-    private final EventRosterService eventRosterService;
-    private final ClosureService closureService;
+
 
     /** Where the app's data is saved between runs (as per FR-03) */
     private static final Path DATA_FILE = Path.of("data", "campusplan.json");
@@ -61,18 +51,13 @@ public class Main {
     private final StorageService storage;
 
     public Main(CampusPlanData data, IdGenerator ids, StorageService storage) {
-        history = new CommandHistory(data);
-        scanner = new Scanner(System.in);
-        this.storage = storage;
-        studentService = new StudentService(data, ids);
-        roomCatalogService = new RoomCatalogService(data);
-        eligibilityRule = new AvailabilityEligibilityRule(data);
-        schedulingService = new SchedulingService(data, eligibilityRule);
+        scanner              = new Scanner(System.in);
+        this.storage         = storage;
+        studentService       = new StudentService(data, ids);
+        roomCatalogService   = new RoomCatalogService(data);
+        availabilityService  = new AvailabilityService(data);
         eventPlanningService = new EventPlanningService(data);
         schedulingService = new SchedulingService(data, new AvailabilityEligibilityRule(data));
-        attendanceService = new AttendanceService(data);
-        eventRosterService = new EventRosterService(data);
-        closureService = new ClosureService(data, ids);
     }
 
     public static void main(String[] args) {
@@ -82,8 +67,7 @@ public class Main {
         try {
             data = storage.startApp();
         } catch (CampusPlanException e) {
-            // Corrupt or unreadable file: report it and stop, so the file is never
-            // overwritten.
+            // Corrupt or unreadable file: report it and stop, so the file is never overwritten.
             System.out.println("Could not load saved data from " + DATA_FILE + ": " + e.getMessage());
             System.out.println("The file was left unchanged. Fix, move or back it up, then restart.");
             return;
@@ -119,7 +103,7 @@ public class Main {
         }
     }
 
-    public void run() {
+        public void run() {
         boolean running = true;
 
         while (running) {
@@ -142,20 +126,8 @@ public class Main {
                     case "4":
                         manageDraftEvents();
                         break;
-                    case "6":
-                        manageEventRoster();
-                        break;
-                    case "7":
-                        manageClosures();
-                        break;
                     case "5":
                         saveData();
-                        break;
-                    case "u":
-                        System.out.println(history.undo() ? "Change undone." : "Nothing to undo.");
-                        break;
-                    case "r":
-                        System.out.println(history.redo() ? "Change reapplied." : "Nothing to redo.");
                         break;
                     case "0":
                         running = false;
@@ -178,11 +150,7 @@ public class Main {
         System.out.println("2. View rooms");
         System.out.println("3. Manage availability");
         System.out.println("4. Manage draft events");
-        System.out.println("6. Event list and roster (FR-07)");
-        System.out.println("7. Manage room closures");
         System.out.println("5. Save data");
-        System.out.println("u. Undo last change");
-        System.out.println("r. Redo last undone change");
         System.out.println("0. Exit");
     }
 
@@ -236,7 +204,7 @@ public class Main {
             System.out.print("Enter student email: ");
             String email = scanner.nextLine();
 
-            Student student = history.run("Create student", () -> studentService.create(name, email));
+            Student student = studentService.create(name, email);
 
             System.out.println("Student created successfully:");
             System.out.println(student);
@@ -289,7 +257,7 @@ public class Main {
             System.out.print("Enter new email: ");
             String email = scanner.nextLine();
 
-            Student student = history.run("Edit student", () -> studentService.edit(id, name, email));
+            Student student = studentService.edit(id, name, email);
 
             System.out.println("Student updated successfully:");
             System.out.println(student);
@@ -371,10 +339,12 @@ public class Main {
             System.out.println("Leave blank for no feature filter.");
             System.out.print("Features: ");
 
-            Set<RoomFeature> requiredFeatures = readRoomFeatures(scanner.nextLine().trim());
+            Set<RoomFeature> requiredFeatures =
+                    readRoomFeatures(scanner.nextLine().trim());
 
             displayRooms(
-                    roomCatalogService.filter(minCapacity, requiredFeatures));
+                    roomCatalogService.filter(minCapacity, requiredFeatures)
+            );
         } catch (NumberFormatException e) {
             System.out.println("Please enter a valid whole number for capacity.");
         } catch (IllegalArgumentException e) {
@@ -388,7 +358,8 @@ public class Main {
         if (!input.isBlank()) {
             for (String featureName : input.split(",")) {
                 features.add(
-                        RoomFeature.valueOf(featureName.trim().toUpperCase()));
+                        RoomFeature.valueOf(featureName.trim().toUpperCase())
+                );
             }
         }
 
@@ -407,76 +378,6 @@ public class Main {
             System.out.println(room);
         }
     }
-
-    // ==================== ROOM CLOSURES ====================
-    private void manageClosures(){
-        boolean managing =true;
-        while (managing) {
-            System.out.println("\n=== Manage Room Closures ===");
-            System.out.println("1. Add closure");
-            System.out.println("2. Remove closure");
-            System.out.println("3. List closures");
-            System.out.println("0. Back to main menu");
-            System.out.print("Select an option: ");
-            switch (scanner.nextLine().trim()) {
-                case "1":
-                    addClosure();
-                    break;
-                case "2":
-                    removeClosure();
-                    break;
-                case "3":
-                    listClosures();
-                    break;
-                case "0":
-                    managing=false;
-                    break;
-                default: System.out.println("Invalid option. Try again.");
-            }
-        }
-    }
-
-    private void addClosure() {
-        try {
-            System.out.print("Enter room ID: ");
-            String roomId=scanner.nextLine().trim();
-            TimeInterval interval=readTimeInterval();
-            RoomClosure closure = history.run("Add closure",() -> closureService.addClosure(roomId, interval));
-            System.out.println("Closure added: " + describeClosure(closure));
-        }
-        catch (IllegalArgumentException|CampusPlanException e){
-            System.out.println("Could not add closure: "+e.getMessage());
-        }
-    }
-
-    private void removeClosure() {
-        try {
-            System.out.print("Enter closure ID: ");
-            String id=scanner.nextLine().trim();
-            history.run("Remove closure",() -> closureService.removeClosure(id));
-            System.out.println("Closure removed.");
-        }
-        catch (CampusPlanException e){
-            System.out.println("Could not remove closure: "+e.getMessage());
-        }
-    }
-
-    private void listClosures() {
-        List<RoomClosure> closures=closureService.listAll();
-        System.out.println("\n=== Room Closures ===");
-        if (closures.isEmpty()){
-            System.out.println("No closures recorded.");
-            return;
-        }
-        for (RoomClosure c:closures){
-            System.out.println(describeClosure(c));
-        }
-    }
-
-    private String describeClosure(RoomClosure c){
-        return c.getId()+" | room " +c.getRoomId()+ " | "+describeSlot(c.getInterval());
-    }
-
 
     // ==================== AVAILABILITY ====================
 
@@ -520,10 +421,10 @@ public class Main {
             studentService.get(studentId);
             TimeInterval interval = readTimeInterval();
 
-            history.run("Add availability", () -> availabilityService.addAvailability(studentId, interval));
+            availabilityService.addAvailability(studentId, interval);
 
             System.out.println("Availability added successfully.");
-        } catch (IllegalArgumentException | NotFoundException | ValidationException e) {
+        } catch (IllegalArgumentException | NotFoundException e) {
             System.out.println("Could not add availability: " + e.getMessage());
         }
     }
@@ -536,10 +437,10 @@ public class Main {
             studentService.get(studentId);
             TimeInterval interval = readTimeInterval();
 
-            history.run("Remove availability", () -> availabilityService.removeAvailability(studentId, interval));
+            availabilityService.removeAvailability(studentId, interval);
 
             System.out.println("Availability removed successfully.");
-        } catch (IllegalArgumentException | NotFoundException | ValidationException e) {
+        } catch (IllegalArgumentException | NotFoundException e) {
             System.out.println("Could not remove availability: " + e.getMessage());
         }
     }
@@ -552,14 +453,15 @@ public class Main {
             studentService.get(studentId);
             TimeInterval interval = readTimeInterval();
 
-            boolean available = availabilityService.isAvailable(studentId, interval);
+            boolean available =
+                    availabilityService.isAvailable(studentId, interval);
 
             if (available) {
                 System.out.println("The student is available for this interval.");
             } else {
                 System.out.println("The student is not available for this interval.");
             }
-        } catch (IllegalArgumentException | NotFoundException | ValidationException e) {
+        } catch (IllegalArgumentException | NotFoundException e) {
             System.out.println("Could not check availability: " + e.getMessage());
         }
     }
@@ -577,14 +479,16 @@ public class Main {
 
             if (!end.isAfter(start)) {
                 throw new IllegalArgumentException(
-                        "End time must be after start time.");
+                        "End time must be after start time."
+                );
             }
 
             return new TimeInterval(date, start, end);
 
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException(
-                    "Invalid date or time. Use YYYY-MM-DD for the date and HH:MM for times.");
+                    "Invalid date or time. Use YYYY-MM-DD for the date and HH:MM for times."
+            );
         }
     }
 
@@ -600,12 +504,6 @@ public class Main {
             System.out.println("3. Find event by ID");
             System.out.println("4. Edit draft event");
             System.out.println("5. Get scheduling suggestions");
-            System.out.println("6. Confirm event (choose room and time)");
-            System.out.println("7. Cancel event");
-            System.out.println("p. Preview a replacement plan");
-            System.out.println("h. View rescheduling history");
-            System.out.println("8. Record attendance response");
-            System.out.println("9. View responses");
             System.out.println("0. Back to main menu");
             System.out.print("Select an option: ");
 
@@ -627,25 +525,6 @@ public class Main {
                 case "5":
                     showSuggestions();
                     break;
-                case "6":
-                    confirmEvent();
-                    break;
-                case "7":
-                    cancelEvent();
-                    break;
-                case "p":
-                    previewReplacement();
-                    break;
-                case "h":
-                    showReschedulingHistory();
-                    break;
-                case "8":
-                    recordResponse();
-                    break;
-
-                case "9":
-                    viewResponses();
-                    break;
                 case "0":
                     managing = false;
                     break;
@@ -658,7 +537,7 @@ public class Main {
     private void createDraftEvent() {
         try {
             EventDraftRequest request = readEventDraftRequest();
-            Event event = history.run("Create draft", () -> eventPlanningService.createDraft(request));
+            Event event = eventPlanningService.createDraft(request);
 
             System.out.println("Draft event created successfully:");
             displayEvent(event);
@@ -705,7 +584,7 @@ public class Main {
             System.out.println("\nEnter the updated event details.");
 
             EventDraftRequest request = readEventDraftRequest();
-            Event updatedEvent = history.run("Edit draft", () -> eventPlanningService.editDraft(id, request));
+            Event updatedEvent = eventPlanningService.editDraft(id, request);
 
             System.out.println("Draft event updated successfully:");
             displayEvent(updatedEvent);
@@ -713,83 +592,6 @@ public class Main {
             System.out.println("Could not edit draft event: " + e.getMessage());
         }
     }
-    private void previewReplacement() {
-        System.out.print("Event ID: ");
-        String eventId = scanner.nextLine().trim();
-        try {
-            Event event = eventPlanningService.get(eventId);
-            List<Suggestion> options = schedulingService.suggestReplacement(eventId).getTop();
-            if (options.isEmpty()) {
-                System.out.println("No other open room and time meets the event requirements.");
-                return;
-            }
-            for (int index = 0; index < options.size(); index++) {
-                Suggestion option = options.get(index);
-                System.out.println((index + 1) + ". " + option.getRoomId() + ", " + describeSlot(option.getSlot()));
-            }
-            int choice = readInteger("Choose a replacement to preview (0 to go back): ");
-            if (choice == 0) {
-                return;
-            }
-            if (choice < 1 || choice > options.size()) {
-                System.out.println("Invalid replacement choice.");
-                return;
-            }
-            Suggestion option = options.get(choice - 1);
-            System.out.println("Current: " + event.getRoomId() + ", " + describeSlot(event.getSlot()));
-            System.out.println("Proposed: " + option.getRoomId() + ", " + describeSlot(option.getSlot()));
-            System.out.println("Eligible: " + describeStudents(option.getEligibleIds()));
-            List<String> losingEligibility = event.getInviteeIds().stream()
-                    .filter(id -> eligibilityRule.ineligibleReason(event, id, event.getSlot()) == null)
-                    .filter(option.getIneligibleReasons()::containsKey)
-                    .toList();
-            System.out.println("Losing eligibility: "
-                    + (losingEligibility.isEmpty() ? "none" : describeStudents(losingEligibility)));
-            if (event.getSlot().sameInterval(option.getSlot())) {
-                System.out.println("All responses will be kept.");
-            } else {
-                System.out.println("All responses will be PENDING.");
-                for (String id : event.getInviteeIds()) {
-                    if (!Event.PENDING.equals(event.responseOf(id))) {
-                        System.out.println(describeStudent(id) + ": " + event.responseOf(id) + " -> PENDING");
-                    }
-                }
-            }
-            System.out.print("Confirm replacement? (y/n): ");
-            if (!scanner.nextLine().trim().equalsIgnoreCase("y")) {
-                System.out.println("Preview cancelled.");
-                return;
-            }
-            history.run("Confirm replacement", () ->
-                    eventPlanningService.confirmReplacement(eventId, option.getRoomId(), option.getSlot()));
-            System.out.println("Replacement confirmed. Use u/r on the main menu to undo or redo.");
-        } catch (CampusPlanException | IllegalArgumentException e) {
-            System.out.println("Could not replace plan: " + e.getMessage());
-        }
-    }
-
-    private void showReschedulingHistory() {
-        System.out.print("Event ID: ");
-        String eventId = scanner.nextLine().trim();
-        try {
-            Event event = eventPlanningService.get(eventId);
-            List<ReschedulingRecord> plans = event.getReschedulingHistory();
-            if (plans.isEmpty()) {
-                System.out.println("No rescheduling history.");
-                return;
-            }
-            for (ReschedulingRecord plan : plans) {
-                System.out.println("Previous plan: " + plan.roomId() + ", " + describeSlot(plan.slot()));
-                for (String id : event.getInviteeIds()) {
-                    System.out.println("  " + describeStudent(id) + ": " + plan.responses().get(id));
-                }
-            }
-        } catch (CampusPlanException e) {
-            System.out.println("Could not view history: " + e.getMessage());
-        }
-    }
-
-
     private void showSuggestions() {
         System.out.print("Enter the ID of the event to get suggestions for: ");
         String id = scanner.nextLine().trim();
@@ -812,8 +614,8 @@ public class Main {
                     System.out.println("   Ineligible: none");
                 } else {
                     System.out.println("   Ineligible:");
-                    s.getIneligibleReasons().forEach((studentId, reason) -> System.out
-                            .println("   - " + describeStudent(studentId) + ": " + reason));
+                    s.getIneligibleReasons().forEach((studentId, reason) ->
+                            System.out.println("   - " + describeStudent(studentId) + ": " + reason));
                 }
             }
 
@@ -831,105 +633,15 @@ public class Main {
             return studentId;
         }
     }
-
     private String describeSlot(TimeInterval slot) {
         return slot.getDate() + " " + slot.getStart() + "-" + slot.getEnd();
     }
-
     private String describeStudents(List<String> studentIds) {
         List<String> names = new ArrayList<>();
         for (String studentId : studentIds) {
             names.add(describeStudent(studentId));
         }
         return String.join(", ", names);
-    }
-
-    private void confirmEvent() {
-        System.out.print("Enter the ID of the event to confirm: ");
-        String id = scanner.nextLine().trim();
-
-        System.out.print("Enter the room ID: ");
-        String roomId = scanner.nextLine().trim();
-
-        try {
-            TimeInterval slot = readTimeInterval();
-            Event event = history.run("Confirm event", () -> eventPlanningService.confirm(id, roomId, slot));
-            
-            System.out.println("Event confirmed:");
-            displayEvent(event);
-        } catch (RuntimeException e) {
-            System.out.println("Could not confirm event: " + e.getMessage());
-        }
-    }
-
-    private void cancelEvent() {
-        System.out.print("Enter the ID of the event to cancel: ");
-        String id = scanner.nextLine().trim();
-
-        try {
-            System.out.print("Cancel this event? (y/n): ");
-            boolean confirmed = scanner.nextLine().trim().equalsIgnoreCase("y");
-
-            Event event = history.run("Cancel event", () -> eventPlanningService.cancel(id, confirmed));
-
-            System.out.println("Event cancelled:");
-            displayEvent(event);
-        } catch (RuntimeException e) {
-            System.out.println("Could not cancel event: " + e.getMessage());
-        }
-    }
-
-    private void recordResponse() {
-
-        try {
-
-            System.out.print("Event ID: ");
-            String eventId = scanner.nextLine().trim();
-
-            System.out.print("Student ID: ");
-            String studentId = scanner.nextLine().trim();
-
-            System.out.print(
-                    "Response (PENDING, ACCEPTED, DECLINED): ");
-
-            String response = scanner.nextLine().trim().toUpperCase();
-
-            history.run("Record attendance response", () -> attendanceService.recordResponse(eventId, studentId, response));
-            
-            System.out.println(
-                    "Response recorded successfully.");
-
-        } catch (RuntimeException e) {
-            System.out.println(
-                    "Could not record response: "
-                            + e.getMessage());
-        }
-    }
-
-    private void viewResponses() {
-
-        System.out.print("Event ID: ");
-        String eventId = scanner.nextLine().trim();
-
-        try {
-
-            Event event = eventPlanningService.get(eventId);
-
-            System.out.println(
-                    "\nResponses for "
-                            + event.getTitle());
-
-            event.getResponses().forEach(
-                    (studentId, response) -> System.out.println(
-                            describeStudent(studentId)
-                                    + ": "
-                                    + response));
-
-        } catch (RuntimeException e) {
-            System.out.println(
-                    "Could not view responses: "
-                            + e.getMessage());
-        }
     }
 
     private EventDraftRequest readEventDraftRequest() {
@@ -952,12 +664,15 @@ public class Main {
             }
         }
 
-        LocalDate windowStart = readDate("Enter event window start date (YYYY-MM-DD): ");
+        LocalDate windowStart =
+                readDate("Enter event window start date (YYYY-MM-DD): ");
 
-        LocalDate windowEnd = readDate("Enter event window end date (YYYY-MM-DD): ");
+        LocalDate windowEnd =
+                readDate("Enter event window end date (YYYY-MM-DD): ");
 
         int durationMinutes = readInteger(
-                "Enter duration in minutes (30-180, in 30-minute increments): ");
+                "Enter duration in minutes (30-180, in 30-minute increments): "
+        );
 
         System.out.println("\nAvailable room features:");
         for (RoomFeature feature : RoomFeature.values()) {
@@ -965,10 +680,12 @@ public class Main {
         }
 
         System.out.println(
-                "Enter required features separated by commas, or leave blank for none.");
+                "Enter required features separated by commas, or leave blank for none."
+        );
         System.out.print("Required features: ");
 
-        Set<RoomFeature> requiredFeatures = readRoomFeatures(scanner.nextLine().trim());
+        Set<RoomFeature> requiredFeatures =
+                readRoomFeatures(scanner.nextLine().trim());
 
         int minAttendance = readInteger("Enter minimum attendance: ");
 
@@ -979,7 +696,8 @@ public class Main {
                 windowEnd,
                 durationMinutes,
                 requiredFeatures,
-                minAttendance);
+                minAttendance
+        );
     }
 
     private LocalDate readDate(String prompt) {
@@ -989,7 +707,8 @@ public class Main {
             return LocalDate.parse(scanner.nextLine().trim());
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException(
-                    "Invalid date. Use YYYY-MM-DD.");
+                    "Invalid date. Use YYYY-MM-DD."
+            );
         }
     }
 
@@ -1000,7 +719,8 @@ public class Main {
             return Integer.parseInt(scanner.nextLine().trim());
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
-                    "Please enter a valid whole number.");
+                    "Please enter a valid whole number."
+            );
         }
     }
 
@@ -1011,144 +731,25 @@ public class Main {
         System.out.println("Invitee IDs: " + event.getInviteeIds());
         System.out.println(
                 "Date window: " + event.getWindowStart()
-                        + " to " + event.getWindowEnd());
+                        + " to " + event.getWindowEnd()
+        );
         System.out.println(
-                "Duration: " + event.getDurationMinutes() + " minutes");
+                "Duration: " + event.getDurationMinutes() + " minutes"
+        );
         System.out.println(
-                "Required room features: " + event.getRequiredFeatures());
+                "Required room features: " + event.getRequiredFeatures()
+        );
         System.out.println(
-                "Minimum attendance: " + event.getMinAttendance());
+                "Minimum attendance: " + event.getMinAttendance()
+        );
         System.out.println(
                 "Room ID: " + (event.getRoomId() == null
-                        ? "Not assigned"
-                        : event.getRoomId()));
+                        ? "Not assigned" : event.getRoomId())
+        );
         System.out.println(
                 "Scheduled slot: " + (event.getSlot() == null
-                        ? "Not scheduled"
-                        : event.getSlot()));
-    }
-
-    // ==================== EVENT ROSTER (FR-07) ====================
-
-    private void manageEventRoster() {
-        boolean managing = true;
-
-        while (managing) {
-            System.out.println("\n=== Event List & Roster ===");
-            System.out.println("1. List all events");
-            System.out.println("2. List events by status");
-            System.out.println("3. Show event details");
-            System.out.println("4. Export event roster as CSV");
-            System.out.println("0. Back to main menu");
-            System.out.print("Select an option: ");
-
-            String choice = scanner.nextLine().trim();
-
-            switch (choice) {
-                case "1":
-                    listAllEvents();
-                    break;
-                case "2":
-                    listEventsByStatus();
-                    break;
-                case "3":
-                    showEventDetail();
-                    break;
-                case "4":
-                    exportRosterCsv();
-                    break;
-                case "0":
-                    managing = false;
-                    break;
-                default:
-                    System.out.println("Invalid option. Try again.");
-            }
-        }
-    }
-
-    private void listAllEvents() {
-        java.util.List<Event> events = eventRosterService.listAll();
-        System.out.println("\n=== All Events (sorted by date) ===");
-        if (events.isEmpty()) {
-            System.out.println("No events found.");
-            return;
-        }
-        for (Event event : events) {
-            printEventSummary(event);
-        }
-    }
-
-    private void listEventsByStatus() {
-        System.out.println("Select status: 1=DRAFT  2=SCHEDULED  3=CANCELLED");
-        System.out.print("Status: ");
-        String choice = scanner.nextLine().trim();
-        campusplan.domain.EventStatus status;
-        switch (choice) {
-            case "1":
-                status = campusplan.domain.EventStatus.DRAFT;
-                break;
-            case "2":
-                status = campusplan.domain.EventStatus.SCHEDULED;
-                break;
-            case "3":
-                status = campusplan.domain.EventStatus.CANCELLED;
-                break;
-            default:
-                System.out.println("Invalid status choice.");
-                return;
-        }
-        java.util.List<Event> events = eventRosterService.listByStatus(status);
-        System.out.println("\n=== Events with status " + status + " ===");
-        if (events.isEmpty()) {
-            System.out.println("No events found.");
-            return;
-        }
-        for (Event event : events) {
-            printEventSummary(event);
-        }
-    }
-
-    private void showEventDetail() {
-        System.out.print("Enter event ID: ");
-        String id = scanner.nextLine().trim();
-        try {
-            Event event = eventRosterService.get(id);
-            displayEvent(event);
-            // also print responses
-            System.out.println("Responses:");
-            if (event.getResponses().isEmpty()) {
-                System.out.println("  (none)");
-            } else {
-                event.getResponses().forEach((sid, resp) -> System.out.println("  " + sid + " -> " + resp));
-            }
-        } catch (CampusPlanException e) {
-            System.out.println("Error: " + e.getMessage());
-        }
-    }
-
-    private void exportRosterCsv() {
-        System.out.print("Enter event ID: ");
-        String id = scanner.nextLine().trim();
-        try {
-            String csv = eventRosterService.exportRosterCsv(id);
-            System.out.println("\n--- CSV Roster (copy or redirect to file) ---");
-            System.out.print(csv);
-            System.out.println("--- End of CSV ---");
-        } catch (CampusPlanException e) {
-            System.out.println("Error: " + e.getMessage());
-        }
-    }
-
-    /** Prints a compact one-line summary of an event. */
-    private void printEventSummary(Event event) {
-        String slot = event.getSlot() == null ? "not scheduled"
-                : event.getSlot().getDate() + " "
-                        + event.getSlot().getStart() + "-" + event.getSlot().getEnd();
-        System.out.printf("  [%s] %s | %s | %s%n",
-                event.getId(),
-                event.getTitle(),
-                event.getStatus(),
-                slot);
+                        ? "Not scheduled" : event.getSlot())
+        );
     }
 
     // ==================== SAVE ====================
