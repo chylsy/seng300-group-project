@@ -10,6 +10,18 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 import campusplan.command.CommandHistory;
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Event;
+import campusplan.domain.EventDraftRequest;
+import campusplan.domain.IdGenerator;
+import campusplan.domain.Room;
+import campusplan.domain.RoomFeature;
+import campusplan.domain.PreviewReplacement;
+import campusplan.domain.Student;
+import campusplan.domain.Suggestion;
+import campusplan.domain.SuggestionResult;
+import campusplan.domain.TimeInterval;
+import campusplan.domain.UuidIdGenerator;
 import campusplan.domain.*;
 import campusplan.error.CampusPlanException;
 import campusplan.error.DuplicateEmailException;
@@ -584,7 +596,7 @@ public class Main {
             System.out.println("8. Record attendance response");
             System.out.println("9. View responses");
             System.out.println("10. View events needing replan");
-            System.out.println("11. Confirm replacement plan");
+            System.out.println("11. Replan a scheduled event");
             System.out.println("0. Back to main menu");
             System.out.print("Select an option: ");
 
@@ -623,7 +635,7 @@ public class Main {
                     viewEventsNeedingReplan();
                     break;
                 case "11":
-                    confirmReplacement();
+                    replanEvent();
                     break;
                 case "0":
                     managing = false;
@@ -726,6 +738,107 @@ public class Main {
             System.out.println("Could not get suggestions: " + e.getMessage());
         }
     }
+    // CR02: preview of a replacement plan before confirmation
+    private void replanEvent() {
+        System.out.print("Enter the ID of the scheduled event to replan: ");
+        String id = scanner.nextLine().trim();
+
+        try {
+            SuggestionResult result = schedulingService.suggestReplacements(id);
+            List<Suggestion> top = result.getTop();
+
+            System.out.println("\n=== Replacement options for " + id + " ===");
+            if (top.isEmpty()) {
+                System.out.println("No other room and time meets the room and attendance requirements.");
+                System.out.println("REJECTED: room constraints: " + result.getRejectedForRoom());
+                System.out.println("REJECTED: insufficient attendance: " + result.getRejectedForAttendance());
+                keepOrCancel(id);
+                return;
+            }
+
+            int number = 1;
+            for (Suggestion s : top) {
+                printSuggestion(number++, s);
+            }
+            System.out.println("\nREJECTED: room constraints: " + result.getRejectedForRoom());
+            System.out.println("REJECTED: insufficient attendance: " + result.getRejectedForAttendance());
+
+            int pick = readInteger("\nChoose an option to preview (1-" + top.size() + "), or 0 to go back: ");
+            if (pick == 0) {
+                System.out.println("Nothing was changed.");
+                return;
+            }
+            if (pick < 1 || pick > top.size()) {
+                System.out.println("INVALID OPTION: nothing is changed.");
+                return;
+            }
+
+            Suggestion chosen = top.get(pick - 1);
+            PreviewReplacement preview =
+                    schedulingService.replacementPreview(id, chosen.getRoomId(), chosen.getSlot());
+            printPreview(preview);
+
+            System.out.print("\nConfirm this replacement? (y/n): ");
+            if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
+
+                // ** TODO: call the  confirm method **
+
+                System.out.println("TODO");
+            } else {
+                System.out.println("Preview CANCELLED. Nothing was changed.");
+            }
+        } catch (RuntimeException e) {
+            System.out.println("could not replan event: " + e.getMessage());
+        }
+    }
+
+    // if no replacement is valid
+    private void keepOrCancel(String id) {
+        System.out.println("\n1. Keep the event as it is");
+        System.out.println("2. Cancel event");
+        System.out.print("Select an option: ");
+        if (!scanner.nextLine().trim().equals("2")) {
+            System.out.println("The event is kept unchanged.");
+            return;
+        }
+        System.out.print("Cancel this event? (y/n): ");
+        boolean confirmed = scanner.nextLine().trim().equalsIgnoreCase("y");
+        Event event = history.run("Cancel event", () -> eventPlanningService.cancel(id, confirmed));
+        System.out.println("Event cancelled successfully:");
+        displayEvent(event);
+    }
+
+    private void printSuggestion(int number, Suggestion s) {
+        System.out.println("\n" + number + ". Room " + s.getRoomId() + ", " + describeSlot(s.getSlot()));
+        System.out.println("   Eligible (" + s.getEligibleIds().size() + "): " + describeStudents(s.getEligibleIds()));
+        if (s.getIneligibleReasons().isEmpty()) {
+            System.out.println("   Ineligible: none");
+        } else {
+            System.out.println("   Ineligible:");
+            s.getIneligibleReasons().forEach((studentId, reason) ->
+                    System.out.println("   - " + describeStudent(studentId) + ": " + reason));
+        }
+    }
+
+    private void printPreview(PreviewReplacement p) {
+        System.out.println("\n---- Replacement preview for " + p.getEventId() + " ----");
+        System.out.println("Current:  Room " + p.getOldRoomId() + ", " + describeSlot(p.getOldSlot()));
+        System.out.println("Proposed: Room " + p.getNewRoomId() + ", " + describeSlot(p.getNewSlot()));
+        System.out.println("Eligible (" + p.getEligibleIds().size() + "): "
+                + (p.getEligibleIds().isEmpty() ? "none" : describeStudents(p.getEligibleIds())));
+        System.out.println("Losing eligibility: "
+                + (p.getLosingEligibilityIds().isEmpty() ? "none" : describeStudents(p.getLosingEligibilityIds())));
+        if (!p.isTimeChanged()) {
+            System.out.println("Room only change: all responses are kept.");
+        } else if (p.getResponsesToReset().isEmpty()) {
+            System.out.println("Date or time changes: all responses are PENDING.");
+        } else {
+            System.out.println("Date or time changes: responses will reset to PENDING:");
+            p.getResponsesToReset().forEach((studentId, response) ->
+                    System.out.println("   - " + describeStudent(studentId) + ": " + response + " -> PENDING"));
+        }
+    }
+
 
     private String describeStudent(String studentId) {
         try {
@@ -918,38 +1031,6 @@ public class Main {
 
         for (Event event : flagged) {
             displayEvent(event);
-        }
-    }
-
-    private void confirmReplacement() {
-
-        try {
-
-            System.out.print("Event ID: ");
-            String eventId = scanner.nextLine().trim();
-
-            System.out.print("New Room ID: ");
-            String roomId = scanner.nextLine().trim();
-
-            TimeInterval slot = readTimeInterval();
-
-            PreviewReplacement preview =
-                    replanService.preview(
-                            eventId,
-                            roomId,
-                            slot);
-
-            replanService.confirmReplacement(
-                    preview);
-
-            System.out.println(
-                    "Replacement confirmed.");
-
-        } catch (RuntimeException e) {
-
-            System.out.println(
-                    "Could not confirm replacement: "
-                            + e.getMessage());
         }
     }
 
