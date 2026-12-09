@@ -323,4 +323,40 @@ class AttendanceServiceTest {
                 Event.ACCEPTED,
                 secondEvent.responseOf("S1"));
     }
+
+    @Test
+    void cannotAcceptWhenRoomClosureRequiresReplan() {
+
+        Room room = new Room(
+                "R1",
+                "Room 1",
+                10,
+                Set.of());
+
+        data.getRooms().put(room.getId(), room);
+
+        RoomClosure closure = new RoomClosure(
+                "CL1",
+                "R1",
+                new TimeInterval(
+                        LocalDate.of(2026, 11, 1),
+                        LocalTime.of(10, 0),
+                        LocalTime.of(11, 0)));
+
+        data.getClosures().put(
+                closure.getId(),
+                closure);
+
+        ValidationException ex =
+                assertThrows(
+                        ValidationException.class,
+                        () -> attendanceService.recordResponse(
+                                "E1",
+                                "S1",
+                                Event.ACCEPTED));
+
+        assertTrue(
+                ex.getMessage().contains("replanning"));
+    }
+
 }

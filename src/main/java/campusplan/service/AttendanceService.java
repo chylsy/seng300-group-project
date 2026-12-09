@@ -130,6 +130,7 @@ public class AttendanceService {
                     "status",
                     "Only scheduled events can be accepted");
         }
+        validateRoomNotClosed(event);
 
         TimeInterval slot = event.getSlot();
 
@@ -192,6 +193,20 @@ public class AttendanceService {
                         "response",
                         "Student already accepted an overlapping event");
             }
+        }
+    }
+
+    /**
+     * Prevents attendance acceptance for events whose scheduled
+     * room is currently closed.
+     *
+     * @param event the event being accepted
+     */
+    private void validateRoomNotClosed(Event event) {
+        if (data.isRoomClosed(event.getRoomId(), event.getSlot())) {
+            throw new ValidationException(
+                    "response",
+                    "Cannot accept attendance for an event that needs replanning");
         }
     }
 }

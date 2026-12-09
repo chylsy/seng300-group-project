@@ -15,6 +15,7 @@ import campusplan.domain.Event;
 import campusplan.domain.EventDraftRequest;
 import campusplan.domain.IdGenerator;
 import campusplan.domain.Room;
+import campusplan.domain.RoomClosure;
 import campusplan.domain.RoomFeature;
 import campusplan.domain.PreviewReplacement;
 import campusplan.domain.Student;
@@ -27,17 +28,7 @@ import campusplan.error.DuplicateEmailException;
 import campusplan.error.NotFoundException;
 import campusplan.error.ValidationException;
 import campusplan.persistence.JsonDataStore;
-import campusplan.service.AvailabilityEligibilityRule;
-import campusplan.service.AvailabilityService;
-import campusplan.service.EventPlanningService;
-import campusplan.service.EventRosterService;
-import campusplan.service.RoomCatalogService;
-import campusplan.service.SchedulingService;
-import campusplan.service.StorageService;
-import campusplan.service.StudentService;
-import campusplan.service.AttendanceService;
-import campusplan.domain.RoomClosure;
-import campusplan.service.ClosureService;
+import campusplan.service.*;
 
 public class Main {
     private final CommandHistory history;
@@ -50,6 +41,7 @@ public class Main {
     private final AttendanceService attendanceService;
     private final EventRosterService eventRosterService;
     private final ClosureService closureService;
+    private final ReplanService replanService;
 
     /** Where the app's data is saved between runs (as per FR-03) */
     private static final Path DATA_FILE = Path.of("data", "campusplan.json");
@@ -71,6 +63,7 @@ public class Main {
         attendanceService = new AttendanceService(data);
         eventRosterService = new EventRosterService(data);
         closureService = new ClosureService(data, ids);
+        replanService = new ReplanService(data);
     }
 
     public static void main(String[] args) {
@@ -788,9 +781,8 @@ public class Main {
             System.out.print("\nConfirm this replacement? (y/n): ");
             if (scanner.nextLine().trim().equalsIgnoreCase("y")) {
 
-                // ** TODO: call the  confirm method **
-
-                System.out.println("TODO");
+                history.run("Confirm replacement", () -> replanService.confirmReplacement(preview));
+                System.out.println("Replacement confirmed.");
             } else {
                 System.out.println("Preview CANCELLED. Nothing was changed.");
             }

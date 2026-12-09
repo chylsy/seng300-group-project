@@ -112,4 +112,23 @@ public class Event {
         this.slot=slot;
         this.status=EventStatus.SCHEDULED;
     }
+
+    /**
+     * Helper function for CR-01 [to edit more later]
+     * @param roomId
+     * @param slot
+     */
+    public void reschedule(
+            String roomId,
+            TimeInterval slot) {
+
+        if (status != EventStatus.SCHEDULED) {
+            throw new ValidationException(
+                    "status",
+                    "Only scheduled events can be rescheduled");
+        }
+
+        this.roomId = roomId;
+        this.slot = slot;
+    }
 }
