@@ -31,13 +31,15 @@ import java.util.*;
  */
 public final class JsonDataStore implements DataStore {
 
-    private static final int SCHEMA_VERSION = 1;
+    private static final int P2_SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
     private static final Gson GSON = new GsonBuilder()
             .setStrictness(Strictness.STRICT)
             .setPrettyPrinting()
             .create();
 
     private final Path file;
+    private boolean pendingMigrationBackup;
 
     /**
      * Constructs a JsonDataStore targeting the specified file path.
@@ -108,7 +110,45 @@ public final class JsonDataStore implements DataStore {
     public void save(CampusPlanData data) {
         Objects.requireNonNull(data, "data must not be null");
         String json = GSON.toJson(serialize(data));
+        if (pendingMigrationBackup) {
+            createMigrationBackup();
+        }
         writeAtomically(json);
+        pendingMigrationBackup = false;
+    }
+
+    /**
+     * Returns {@code true} if a P2-format (schemaVersion 1) file was loaded and
+     * has not yet been backed up and migrated on save.
+     */
+    public boolean isPendingMigrationBackup() {
+        return pendingMigrationBackup;
+    }
+
+    /**
+     * Returns the backup path used before the first migrated P2-to-P3 save.
+     */
+    public Path getMigrationBackupPath() {
+        return file.resolveSibling(file.getFileName() + ".p2.bak");
+    }
+
+    private void createMigrationBackup() {
+        if (!exists()) {
+            return;
+        }
+        Path backup = getMigrationBackupPath();
+        if (Files.isDirectory(backup)) {
+            throw new StorageException(file,
+                    "Could not back up P2 data file before migration: backup path is a directory: " + backup,
+                    null);
+        }
+        try {
+            if (!Files.exists(backup)) {
+                Files.copy(file, backup);
+            }
+        } catch (IOException e) {
+            throw new StorageException(file, "Could not back up P2 data file before migration: " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -160,6 +200,8 @@ public final class JsonDataStore implements DataStore {
         root.add("rooms", serializeRooms(data));
         root.add("availability", serializeAvailability(data));
         root.add("events", serializeEvents(data));
+        root.add("closures", serializeClosures(data));
+        root.add("replanHistory", serializeReplanHistory(data));
         return root;
     }
 
@@ -301,6 +343,44 @@ public final class JsonDataStore implements DataStore {
         return history;
     }
 
+    private JsonArray serializeClosures(CampusPlanData data) {
+        JsonArray arr = new JsonArray();
+        for (RoomClosure closure : data.getClosures().values()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", closure.getId());
+            o.addProperty("roomId", closure.getRoomId());
+            TimeInterval ti = closure.getInterval();
+            JsonObject iv = new JsonObject();
+            iv.addProperty("date", ti.getDate().toString());
+            iv.addProperty("start", ti.getStart().toString());
+            iv.addProperty("end", ti.getEnd().toString());
+            o.add("interval", iv);
+            arr.add(o);
+        }
+        return arr;
+    }
+
+    private JsonArray serializeReplanHistory(CampusPlanData data) {
+        JsonArray arr = new JsonArray();
+        for (Map.Entry<String, ReplanHistory> entry : data.getReplanHistory().entrySet()) {
+            ReplanHistory rh = entry.getValue();
+            JsonObject o = new JsonObject();
+            o.addProperty("eventId", entry.getKey());
+            o.addProperty("oldRoomId", rh.getOldRoomId());
+            TimeInterval ti = rh.getOldSlot();
+            JsonObject slot = new JsonObject();
+            slot.addProperty("date", ti.getDate().toString());
+            slot.addProperty("start", ti.getStart().toString());
+            slot.addProperty("end", ti.getEnd().toString());
+            o.add("oldSlot", slot);
+            JsonObject resp = new JsonObject();
+            rh.getOldResponses().forEach(resp::addProperty);
+            o.add("oldResponses", resp);
+            arr.add(o);
+        }
+        return arr;
+    }
+
 
     // -------------------------------------------------------------------------
     // Deserialization
@@ -311,8 +391,9 @@ public final class JsonDataStore implements DataStore {
             throw new CorruptDataException(file, "Missing schemaVersion.");
         }
         int version = integer(root, "schemaVersion");
-        if (version != SCHEMA_VERSION) {
-            throw new CorruptDataException(file, "Unsupported schemaVersion: " + version + "; expected " + SCHEMA_VERSION);
+        if (version != P2_SCHEMA_VERSION && version != SCHEMA_VERSION) {
+            throw new CorruptDataException(file, "Unsupported schemaVersion: " + version
+                    + "; expected " + P2_SCHEMA_VERSION + " or " + SCHEMA_VERSION);
         }
 
         CampusPlanData data = new CampusPlanData();
@@ -320,6 +401,13 @@ public final class JsonDataStore implements DataStore {
         deserializeRooms(array(root, "rooms"), data);
         deserializeAvailability(array(root, "availability"), data);
         deserializeEvents(array(root, "events"), data);
+        if (root.has("closures") && !root.get("closures").isJsonNull()) {
+            deserializeClosures(array(root, "closures"), data);
+        }
+        if (root.has("replanHistory") && !root.get("replanHistory").isJsonNull()) {
+            deserializeReplanHistory(array(root, "replanHistory"), data);
+        }
+        pendingMigrationBackup = (version == P2_SCHEMA_VERSION);
         return data;
     }
 
@@ -463,6 +551,57 @@ public final class JsonDataStore implements DataStore {
             plans.add(new ReschedulingRecord(roomId, interval, responses));
         }
         return plans;
+    }
+
+    private void deserializeClosures(JsonArray rows, CampusPlanData data) {
+        for (JsonElement row : rows) {
+            JsonObject o = object(row, "closure");
+            String closureId = id(o);
+            String roomId = text(o, "roomId");
+            if (!data.getRooms().containsKey(roomId)) {
+                throw new CorruptDataException(file, "Unknown room in closure: " + roomId);
+            }
+            JsonObject iv = object(required(o, "interval"), "interval");
+            LocalDate date = LocalDate.parse(text(iv, "date"));
+            LocalTime start = LocalTime.parse(text(iv, "start"));
+            LocalTime end = LocalTime.parse(text(iv, "end"));
+            Validation.onHalfHour(start);
+            Validation.onHalfHour(end);
+            Validation.require(start.isBefore(end), "interval", "Start must precede end.");
+            Validation.require(!start.isBefore(Room.OPEN) && !end.isAfter(Room.CLOSE),
+                    "interval", "Closure must be within 08:00-22:00.");
+            RoomClosure closure = new RoomClosure(closureId, roomId, new TimeInterval(date, start, end));
+            if (data.getClosures().putIfAbsent(closureId, closure) != null) {
+                throw new CorruptDataException(file, "Duplicate closure ID: " + closureId);
+            }
+        }
+    }
+
+    private void deserializeReplanHistory(JsonArray rows, CampusPlanData data) {
+        for (JsonElement row : rows) {
+            JsonObject o = object(row, "replanHistory");
+            String eventId = text(o, "eventId");
+            if (!data.getEvents().containsKey(eventId)) {
+                throw new CorruptDataException(file, "Unknown event in replanHistory: " + eventId);
+            }
+            String oldRoomId = text(o, "oldRoomId");
+            if (!data.getRooms().containsKey(oldRoomId)) {
+                throw new CorruptDataException(file, "Unknown room in replanHistory: " + oldRoomId);
+            }
+            JsonObject slot = object(required(o, "oldSlot"), "oldSlot");
+            TimeInterval oldSlot = new TimeInterval(
+                    LocalDate.parse(text(slot, "date")),
+                    LocalTime.parse(text(slot, "start")),
+                    LocalTime.parse(text(slot, "end")));
+            Map<String, String> oldResponses = new LinkedHashMap<>();
+            for (var entry : object(required(o, "oldResponses"), "oldResponses").entrySet()) {
+                String value = string(entry.getValue(), "response");
+                Validation.require(Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),
+                        "oldResponses", "Invalid response in replanHistory.");
+                oldResponses.put(entry.getKey(), value);
+            }
+            data.getReplanHistory().put(eventId, new ReplanHistory(oldRoomId, oldSlot, oldResponses));
+        }
     }
 
 
