@@ -11,12 +11,15 @@ public final class CampusPlanData {
     private final Map<String, StudentAvailability> availability = new LinkedHashMap<>();
     private final Map<String, Event> events = new LinkedHashMap<>();
     private final Map<String, RoomClosure> closures =new LinkedHashMap<>();
+    private final Map<String, ReplanHistory> replanHistory = new LinkedHashMap<>();
 
     public Map<String, RoomClosure> getClosures() { return closures; }
     public Map<String, Student> getStudents() { return students; }
     public Map<String, Room> getRooms() { return rooms; }
     public Map<String, StudentAvailability> getAvailability() { return availability; }
     public Map<String, Event> getEvents() { return events; }
+    public Map<String, ReplanHistory> getReplanHistory() { return replanHistory;
+    }
 
     public boolean isEmpty() {
         return students.isEmpty() && rooms.isEmpty() && availability.isEmpty() && events.isEmpty();
