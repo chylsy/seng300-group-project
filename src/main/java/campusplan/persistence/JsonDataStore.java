@@ -17,15 +17,19 @@ import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /**
- * {@link DataStore} implementation that reads and writes {@link CampusPlanData} as a JSON file.
+ * {@link DataStore} implementation that reads and writes {@link CampusPlanData}
+ * as a JSON file.
  * <p>
  * Key behaviors specified in UML and P1 constraints:
  * <ul>
- *   <li>Atomic writes ({@link #writeAtomically(String)}): saves to a temporary file before renaming,
- *       ensuring a failed write leaves the previous valid file intact.</li>
- *   <li>Corrupt file handling: throwing {@link CorruptDataException} when encountering corrupt or
- *       malformed data.</li>
- *   <li>Existence check ({@link #exists()}): verifies whether the backing file exists.</li>
+ * <li>Atomic writes ({@link #writeAtomically(String)}): saves to a temporary
+ * file before renaming,
+ * ensuring a failed write leaves the previous valid file intact.</li>
+ * <li>Corrupt file handling: throwing {@link CorruptDataException} when
+ * encountering corrupt or
+ * malformed data.</li>
+ * <li>Existence check ({@link #exists()}): verifies whether the backing file
+ * exists.</li>
  * </ul>
  * </p>
  */
@@ -69,7 +73,8 @@ public final class JsonDataStore implements DataStore {
      * </p>
      *
      * @return the loaded dataset
-     * @throws CorruptDataException if the file exists but cannot be parsed or validated
+     * @throws CorruptDataException if the file exists but cannot be parsed or
+     *                              validated
      * @throws StorageException     if an I/O error occurs while reading the file
      */
     @Override
@@ -260,41 +265,50 @@ public final class JsonDataStore implements DataStore {
         Map<?, ?> eventMap = data.getEvents();
         if (eventMap != null) {
             for (Object obj : eventMap.values()) {
-                if (obj == null) continue;
+                if (obj == null)
+                    continue;
                 try {
                     JsonObject o = new JsonObject();
                     o.addProperty("id", (String) obj.getClass().getMethod("getId").invoke(obj));
                     o.addProperty("title", (String) obj.getClass().getMethod("getTitle").invoke(obj));
-                    
+
                     @SuppressWarnings("unchecked")
                     List<String> inviteeIds = (List<String>) obj.getClass().getMethod("getInviteeIds").invoke(obj);
                     JsonArray invitees = new JsonArray();
                     if (inviteeIds != null) {
-                        for (String id : inviteeIds) invitees.add(id);
+                        for (String id : inviteeIds)
+                            invitees.add(id);
                     }
                     o.add("inviteeIds", invitees);
 
                     Object ws = obj.getClass().getMethod("getWindowStart").invoke(obj);
                     Object we = obj.getClass().getMethod("getWindowEnd").invoke(obj);
-                    if (ws != null) o.addProperty("windowStart", ws.toString());
-                    if (we != null) o.addProperty("windowEnd", we.toString());
+                    if (ws != null)
+                        o.addProperty("windowStart", ws.toString());
+                    if (we != null)
+                        o.addProperty("windowEnd", we.toString());
 
-                    o.addProperty("durationMinutes", (Integer) obj.getClass().getMethod("getDurationMinutes").invoke(obj));
+                    o.addProperty("durationMinutes",
+                            (Integer) obj.getClass().getMethod("getDurationMinutes").invoke(obj));
 
                     @SuppressWarnings("unchecked")
-                    Set<RoomFeature> rf = (Set<RoomFeature>) obj.getClass().getMethod("getRequiredFeatures").invoke(obj);
+                    Set<RoomFeature> rf = (Set<RoomFeature>) obj.getClass().getMethod("getRequiredFeatures")
+                            .invoke(obj);
                     JsonArray requiredFeatures = new JsonArray();
                     if (rf != null) {
-                        for (RoomFeature f : rf) requiredFeatures.add(f.name());
+                        for (RoomFeature f : rf)
+                            requiredFeatures.add(f.name());
                     }
                     o.add("requiredFeatures", requiredFeatures);
 
                     o.addProperty("minAttendance", (Integer) obj.getClass().getMethod("getMinAttendance").invoke(obj));
                     Object st = obj.getClass().getMethod("getStatus").invoke(obj);
-                    if (st != null) o.addProperty("status", st.toString());
+                    if (st != null)
+                        o.addProperty("status", st.toString());
 
                     @SuppressWarnings("unchecked")
-                    Map<String, String> responses = (Map<String, String>) obj.getClass().getMethod("getResponses").invoke(obj);
+                    Map<String, String> responses = (Map<String, String>) obj.getClass().getMethod("getResponses")
+                            .invoke(obj);
                     JsonObject respObj = new JsonObject();
                     if (responses != null) {
                         for (Map.Entry<String, String> entry : responses.entrySet()) {
@@ -304,7 +318,8 @@ public final class JsonDataStore implements DataStore {
                     o.add("responses", respObj);
 
                     String roomId = (String) obj.getClass().getMethod("getRoomId").invoke(obj);
-                    if (roomId != null) o.addProperty("roomId", roomId);
+                    if (roomId != null)
+                        o.addProperty("roomId", roomId);
 
                     Object slot = obj.getClass().getMethod("getSlot").invoke(obj);
                     if (slot instanceof TimeInterval ti) {
@@ -325,6 +340,7 @@ public final class JsonDataStore implements DataStore {
         }
         return arr;
     }
+
     private JsonArray serializeReschedulingHistory(Event event) {
         JsonArray history = new JsonArray();
         for (ReschedulingRecord plan : event.getReschedulingHistory()) {
@@ -380,7 +396,6 @@ public final class JsonDataStore implements DataStore {
         }
         return arr;
     }
-
 
     // -------------------------------------------------------------------------
     // Deserialization
@@ -485,8 +500,7 @@ public final class JsonDataStore implements DataStore {
                     LocalDate.parse(text(o, "windowEnd")),
                     integer(o, "durationMinutes"),
                     features(o),
-                    integer(o, "minAttendance")
-            ));
+                    integer(o, "minAttendance")));
 
             EventStatus status = o.has("status")
                     ? EventStatus.valueOf(text(o, "status"))
@@ -501,10 +515,8 @@ public final class JsonDataStore implements DataStore {
                 event.schedule(roomId, new TimeInterval(
                         LocalDate.parse(text(slot, "date")),
                         LocalTime.parse(text(slot, "start")),
-                        LocalTime.parse(text(slot, "end"))
-                ));
-            } 
-            else if (status == EventStatus.CANCELLED) {
+                        LocalTime.parse(text(slot, "end"))));
+            } else if (status == EventStatus.CANCELLED) {
                 event.cancel();
             }
 
@@ -514,8 +526,7 @@ public final class JsonDataStore implements DataStore {
                     Validation.require(
                             invitees.contains(entry.getKey())
                                     && Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(response),
-                            "responses", "Unknown invitee or invalid response."
-                    );
+                            "responses", "Unknown invitee or invalid response.");
                     event.getResponses().put(entry.getKey(), response);
                 }
             }
@@ -528,6 +539,7 @@ public final class JsonDataStore implements DataStore {
                     "id", "Duplicate event ID.");
         }
     }
+
     private List<ReschedulingRecord> deserializeReschedulingHistory(
             JsonArray history, List<String> invitees, CampusPlanData data) {
         List<ReschedulingRecord> plans = new ArrayList<>();
@@ -544,7 +556,7 @@ public final class JsonDataStore implements DataStore {
             for (var response : object(required(entry, "responses"), "responses").entrySet()) {
                 String value = string(response.getValue(), "response");
                 Validation.require(invitees.contains(response.getKey())
-                                && Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),
+                        && Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),
                         "responses", "Unknown invitee or invalid historical response.");
                 responses.put(response.getKey(), value);
             }
@@ -604,7 +616,6 @@ public final class JsonDataStore implements DataStore {
         }
     }
 
-
     // -------------------------------------------------------------------------
     // Helper parsers
     // -------------------------------------------------------------------------
@@ -615,8 +626,8 @@ public final class JsonDataStore implements DataStore {
 
     private static Set<RoomFeature> features(JsonObject o) {
         Set<RoomFeature> result = EnumSet.noneOf(RoomFeature.class);
-        JsonArray array = o.has("requiredFeatures") ? o.getAsJsonArray("requiredFeatures") :
-                (o.has("features") ? o.getAsJsonArray("features") : new JsonArray());
+        JsonArray array = o.has("requiredFeatures") ? o.getAsJsonArray("requiredFeatures")
+                : (o.has("features") ? o.getAsJsonArray("features") : new JsonArray());
         for (JsonElement v : array) {
             RoomFeature feature = RoomFeature.valueOf(v.getAsString());
             if (!result.add(feature)) {
