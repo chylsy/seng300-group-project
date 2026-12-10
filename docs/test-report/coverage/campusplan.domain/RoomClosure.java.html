@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RoomClosure.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.domain</a> &gt; <span class="el_source">RoomClosure.java</span></div><h1>RoomClosure.java</h1><pre class="source lang-java linenums">package campusplan.domain;
+
+import java.util.Objects;
+
+//one period when a room is closed; never changes after creation, so copies can share it
+public class RoomClosure{
+    private final String id;
+    private final String roomId;
+    private final TimeInterval interval;
+
+<span class="fc" id="L11">    public RoomClosure(String id, String roomId, TimeInterval interval) {</span>
+<span class="fc" id="L12">        this.id =Objects.requireNonNull(id,&quot;id&quot;);</span>
+<span class="fc" id="L13">        this.roomId=Objects.requireNonNull(roomId,&quot;roomId&quot;);</span>
+<span class="fc" id="L14">        this.interval=Objects.requireNonNull(interval,&quot;interval&quot;);</span>
+<span class="fc" id="L15">    }</span>
+
+    public String getId(){
+<span class="fc" id="L18">        return id;</span>
+    }
+    public String getRoomId(){
+<span class="fc" id="L21">        return roomId;</span>
+    }
+    public TimeInterval getInterval() {
+<span class="fc" id="L24">        return interval;</span>
+    }
+
+    //true if this closure overlaps the slot in that room (touching times do not overlap)
+    public boolean blocks(String otherRoomId, TimeInterval slot){
+<span class="fc bfc" id="L29" title="All 4 branches covered.">        return roomId.equals(otherRoomId) &amp;&amp; interval.overlaps(slot);</span>
+    }
+
+    //true if it is the same room, date, start and end
+    public boolean sameAs(String otherRoomId, TimeInterval other){
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        return roomId.equals(otherRoomId)</span>
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">                &amp;&amp; interval.getDate().equals(other.getDate())</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">                &amp;&amp; interval.getStart().equals(other.getStart())</span>
+<span class="pc bpc" id="L37" title="1 of 2 branches missed.">                &amp;&amp; interval.getEnd().equals(other.getEnd());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SuggestionGenerator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">SuggestionGenerator.java</span></div><h1>SuggestionGenerator.java</h1><pre class="source lang-java linenums">package campusplan.service;
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Event;
+import campusplan.domain.EventStatus;
+import campusplan.domain.Room;
+import campusplan.domain.Suggestion;
+import campusplan.domain.SuggestionResult;
+import campusplan.domain.TimeInterval;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Builds the ranked suggestions for one event (FR-04, section 3 of the outline).
+ * 1.Room checks come first: the room must hold every invitee, provide every required feature and have no overlapping SCHEDULED event. A failure counts in rejectedForRoom. Adjacent times do not overlap.
+ * 2.Then each invitee is checked by the EligibilityRule. Fewer eligible than the minimum attendance counts in rejectedForAttendance.
+ * 3. Valid candidates are ranked by eligible count (high first), date and start time (early first), unused seats (fewest first) and room ID (A first). The top five are returned.
+ */
+public class SuggestionGenerator {
+    private static final int STEP_MINUTES = 30;
+
+    //candidate that passed both checks. unusedSeats is capacity minus the number of invitees
+<span class="fc" id="L29">    private record Candidate(String roomId,TimeInterval slot,int unusedSeats,List&lt;String&gt; eligibleIds, Map&lt;String, String&gt; ineligibleReasons) { }</span>
+
+<span class="fc" id="L31">    private static final Comparator&lt;Candidate&gt; RANKING =(a,b) -&gt;{</span>
+<span class="fc" id="L32">        int byCount=Integer.compare(b.eligibleIds().size(), a.eligibleIds().size());</span>
+<span class="fc bfc" id="L33" title="All 2 branches covered.">        if (byCount !=0){</span>
+<span class="fc" id="L34">            return byCount;</span>
+        }
+<span class="fc" id="L36">        int byDate=a.slot().getDate().compareTo(b.slot().getDate());</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">        if (byDate !=0){</span>
+<span class="fc" id="L38">            return byDate;</span>
+        }
+<span class="fc" id="L40">        int byStart=a.slot().getStart().compareTo(b.slot().getStart());</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        if (byStart !=0){</span>
+<span class="fc" id="L42">            return byStart;</span>
+        }
+<span class="fc" id="L44">        int bySeats=Integer.compare(a.unusedSeats(), b.unusedSeats());</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (bySeats !=0) {</span>
+<span class="fc" id="L46">            return bySeats;</span>
+        }
+<span class="fc" id="L48">        return a.roomId().compareTo(b.roomId());</span>
+    };
+
+    private final CampusPlanData data;
+    private final EligibilityRule rule;
+
+<span class="fc" id="L54">    public SuggestionGenerator(CampusPlanData data, EligibilityRule rule) {</span>
+<span class="fc" id="L55">        this.data=Objects.requireNonNull(data,&quot;data&quot;);</span>
+<span class="fc" id="L56">        this.rule =Objects.requireNonNull(rule,&quot;rule&quot;);</span>
+<span class="fc" id="L57">    }</span>
+    public SuggestionResult generate(Event event){
+<span class="fc" id="L59">        return generate(event, null, null);</span>
+    }
+
+    public SuggestionResult generate(Event event, String excludedRoomId, TimeInterval excludedSlot){
+<span class="fc" id="L63">        Objects.requireNonNull(event, &quot;event&quot;);</span>
+
+<span class="fc" id="L65">        List&lt;Room&gt; rooms=new ArrayList&lt;&gt;(data.getRooms().values());</span>
+<span class="fc" id="L66">        rooms.sort(Comparator.comparing(Room::getId));</span>
+<span class="fc" id="L67">        Map&lt;String, List&lt;TimeInterval&gt;&gt; booked =bookedSlotsByRoom(event);</span>
+<span class="fc" id="L68">        int duration =event.getDurationMinutes();</span>
+<span class="fc" id="L69">        int open =Room.OPEN.toSecondOfDay()/60;</span>
+<span class="fc" id="L70">        int close=Room.CLOSE.toSecondOfDay()/60;</span>
+<span class="fc" id="L71">        List&lt;Candidate&gt; valid =new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L72">        int rejectedForRoom =0;</span>
+<span class="fc" id="L73">        int rejectedForAttendance =0;</span>
+
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        for (LocalDate day=event.getWindowStart(); !day.isAfter(event.getWindowEnd());day=day.plusDays(1)){</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            for (int minute=open; minute+duration &lt;= close; minute +=STEP_MINUTES) {</span>
+<span class="fc" id="L77">                LocalTime start = LocalTime.of(minute /60,minute%60);</span>
+<span class="fc" id="L78">                TimeInterval slot = new TimeInterval(day, start, start.plusMinutes(duration));</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">                for (Room room :rooms){</span>
+<span class="fc bfc" id="L80" title="All 4 branches covered.">                    if (room.getId().equals(excludedRoomId)&amp;&amp; SchedulingService.sameSlot(slot, excludedSlot)){</span>
+<span class="fc" id="L81">                        continue;</span>
+                    }
+<span class="fc bfc" id="L83" title="All 4 branches covered.">                    if (!roomFits(room, event) || isBooked(booked.get(room.getId()), slot)</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">                            || data.isRoomClosed(room.getId(), slot)) {</span>
+<span class="fc" id="L85">                        rejectedForRoom++;</span>
+<span class="fc" id="L86">                        continue;</span>
+                    }
+
+<span class="fc" id="L89">                    Candidate candidate =evaluate(event, room, slot);</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">                    if (candidate.eligibleIds().size()&lt; event.getMinAttendance()) {</span>
+<span class="fc" id="L91">                        rejectedForAttendance++;</span>
+                    }
+                    else{
+<span class="fc" id="L94">                        valid.add(candidate);</span>
+                    }
+<span class="fc" id="L96">            }</span>
+            }
+        }
+<span class="fc" id="L99">        valid.sort(RANKING);</span>
+<span class="fc" id="L100">        List&lt;Suggestion&gt; top =new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        for (Candidate c :valid.subList(0, Math.min(SuggestionResult.MAX_SUGGESTIONS, valid.size()))) {</span>
+<span class="fc" id="L102">            top.add(new Suggestion(c.roomId(), c.slot(), c.eligibleIds(), c.ineligibleReasons()));</span>
+<span class="fc" id="L103">        }</span>
+<span class="fc" id="L104">        return new SuggestionResult(top, rejectedForRoom,rejectedForAttendance);</span>
+    }
+
+    private static boolean roomFits(Room room, Event event){
+<span class="fc bfc" id="L108" title="All 4 branches covered.">        return room.canHold(event.getInviteeIds().size()) &amp;&amp; room.hasAll(event.getRequiredFeatures());</span>
+    }
+
+    //asks the rule about every invitee, keeping the invitee order
+    private Candidate evaluate(Event event, Room room, TimeInterval slot) {
+<span class="fc" id="L113">        List&lt;String&gt; eligible =new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L114">        Map&lt;String, String&gt; reasons=new LinkedHashMap&lt;&gt;();</span>
+
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        for (String studentId:event.getInviteeIds()) {</span>
+<span class="fc" id="L117">            String reason=rule.ineligibleReason(event,studentId,slot);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">            if (reason==null){</span>
+<span class="fc" id="L119">                eligible.add(studentId);</span>
+            }
+            else{
+<span class="fc" id="L122">                reasons.put(studentId, reason);</span>
+            }
+<span class="fc" id="L124">        }</span>
+<span class="fc" id="L125">        int unusedSeats =room.getCapacity() -event.getInviteeIds().size();</span>
+<span class="fc" id="L126">        return new Candidate(room.getId(), slot, unusedSeats,eligible,reasons);</span>
+    }
+
+    //SCHEDULED events grouped by room, built once per call; event being planned is left out
+    private Map&lt;String, List&lt;TimeInterval&gt;&gt; bookedSlotsByRoom(Event planned) {
+<span class="fc" id="L131">        Map&lt;String, List&lt;TimeInterval&gt;&gt; booked =new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        for (Event other:data.getEvents().values()) {</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">            if (other.getId().equals(planned.getId())){</span>
+<span class="fc" id="L134">                continue;</span>
+            }
+<span class="pc bpc" id="L136" title="2 of 6 branches missed.">            if (other.getStatus()==EventStatus.SCHEDULED &amp;&amp; other.getRoomId() != null &amp;&amp; other.getSlot() != null) {</span>
+<span class="fc" id="L137">                booked.computeIfAbsent(other.getRoomId(), k -&gt; new ArrayList&lt;&gt;()).add(other.getSlot());</span>
+            }
+<span class="fc" id="L139">        }</span>
+<span class="fc" id="L140">        return booked;</span>
+    }
+
+    private static boolean isBooked(List&lt;TimeInterval&gt; bookedSlots, TimeInterval slot) {
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        if (bookedSlots==null) {</span>
+<span class="fc" id="L145">            return false;</span>
+        }
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        for (TimeInterval b :bookedSlots) {</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">            if (b.overlaps(slot)) {</span>
+<span class="fc" id="L149">                return true;</span>
+            }
+<span class="fc" id="L151">        }</span>
+<span class="fc" id="L152">        return false;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

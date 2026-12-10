@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AttendanceService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">AttendanceService.java</span></div><h1>AttendanceService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Event;
+import campusplan.domain.EventStatus;
+import campusplan.domain.StudentAvailability;
+import campusplan.domain.TimeInterval;
+import campusplan.error.NotFoundException;
+import campusplan.error.ValidationException;
+
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Handles attendance responses for scheduled events
+ *
+ * FR-06:
+ * - Records PENDING, ACCEPTED and DECLINED responses
+ * - Enforces availability requirements for ACCEPTED responses
+ * - Prevents accepting overlapping scheduled events
+ * - Provides access to stored responses and attendance counts
+ */
+public class AttendanceService {
+
+    private final CampusPlanData data;
+
+    /**
+     * Uses the shared application data store
+     */
+<span class="fc" id="L30">    public AttendanceService(CampusPlanData data) {</span>
+<span class="fc" id="L31">        this.data = Objects.requireNonNull(data, &quot;data&quot;);</span>
+<span class="fc" id="L32">    }</span>
+
+    /**
+     * Records a response for an invited student
+     */
+    public void recordResponse(
+            String eventId,
+            String studentId,
+            String response) {
+
+<span class="fc" id="L42">        Event event = getEvent(eventId);</span>
+
+        // only invited students may respond
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        if (!event.getInviteeIds().contains(studentId)) {</span>
+<span class="nc" id="L46">            throw new NotFoundException(&quot;Student&quot;, studentId);</span>
+        }
+
+<span class="fc" id="L49">        validateResponse(response);</span>
+
+        // ACCEPTED has additional requirements
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (Event.ACCEPTED.equals(response)) {</span>
+<span class="fc" id="L53">            validateAcceptedResponse(event, studentId);</span>
+        }
+
+        // save the response after every validation succeeds
+<span class="fc" id="L57">        event.getResponses().put(studentId, response);</span>
+<span class="fc" id="L58">    }</span>
+
+    /**
+     * Returns all responses for an event
+     */
+    public Map&lt;String, String&gt; getResponses(String eventId) {
+<span class="fc" id="L64">        return getEvent(eventId).getResponses();</span>
+    }
+
+    /**
+     * Counts ACCEPTED responses
+     */
+    public int acceptedCount(String eventId) {
+
+<span class="fc" id="L72">        int count = 0;</span>
+
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        for (String response : getResponses(eventId).values()) {</span>
+
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            if (Event.ACCEPTED.equals(response)) {</span>
+<span class="fc" id="L77">                count++;</span>
+            }
+<span class="fc" id="L79">        }</span>
+
+<span class="fc" id="L81">        return count;</span>
+    }
+
+    /**
+     * Retrieves the event with the supplied ID
+     *
+     * Throws NotFoundException if the event does not exist
+     */
+    private Event getEvent(String eventId) {
+
+<span class="fc" id="L91">        Event event = data.getEvents().get(eventId);</span>
+
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        if (event == null) {</span>
+<span class="nc" id="L94">            throw new NotFoundException(&quot;Event&quot;, eventId);</span>
+        }
+
+<span class="fc" id="L97">        return event;</span>
+    }
+
+
+    /**
+     * Ensures that the supplied response is one of the
+     * supported FR-06 response values
+     */
+    private void validateResponse(String response) {
+
+<span class="fc" id="L107">        boolean valid =</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">                Event.PENDING.equals(response)</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">                        || Event.ACCEPTED.equals(response)</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                        || Event.DECLINED.equals(response);</span>
+
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">        if (!valid) {</span>
+<span class="nc" id="L113">            throw new ValidationException(</span>
+                    &quot;response&quot;,
+                    &quot;Response must be PENDING, ACCEPTED or DECLINED&quot;);
+        }
+<span class="fc" id="L117">    }</span>
+
+    /**
+     * Performs all checks required before a student
+     * may ACCEPT an event invitation
+     */
+    private void validateAcceptedResponse(
+            Event event,
+            String studentId) {
+
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        if (event.getStatus() != EventStatus.SCHEDULED) {</span>
+
+<span class="nc" id="L129">            throw new ValidationException(</span>
+                    &quot;status&quot;,
+                    &quot;Only scheduled events can be accepted&quot;);
+        }
+<span class="fc" id="L133">        validateRoomNotClosed(event);</span>
+
+<span class="fc" id="L135">        TimeInterval slot = event.getSlot();</span>
+
+<span class="fc" id="L137">        validateAvailability(studentId, slot);</span>
+
+<span class="fc" id="L139">        validateNoConflict(event, studentId, slot);</span>
+<span class="fc" id="L140">    }</span>
+
+    /**
+     * Confirms that the student's saved availability
+     * completely covers the event interval
+     */
+    private void validateAvailability(
+            String studentId,
+            TimeInterval slot) {
+
+<span class="fc" id="L150">        StudentAvailability saved =</span>
+<span class="fc" id="L151">                data.getAvailability().get(studentId);</span>
+
+<span class="pc bpc" id="L153" title="1 of 4 branches missed.">        if (saved == null || !saved.covers(slot)) {</span>
+
+<span class="fc" id="L155">            throw new ValidationException(</span>
+                    &quot;response&quot;,
+                    &quot;Student is not available for this event&quot;);
+        }
+<span class="fc" id="L159">    }</span>
+
+    /**
+     * Ensures the student has not already ACCEPTED
+     * another scheduled event that overlaps this one
+     */
+    private void validateNoConflict(
+            Event currentEvent,
+            String studentId,
+            TimeInterval slot) {
+
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        for (Event other : data.getEvents().values()) {</span>
+
+            // ignore the event currently being updated
+<span class="fc bfc" id="L173" title="All 2 branches covered.">            if (other == currentEvent) {</span>
+<span class="fc" id="L174">                continue;</span>
+            }
+
+<span class="fc" id="L177">            boolean scheduled =</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">                    other.getStatus() == EventStatus.SCHEDULED;</span>
+
+<span class="fc" id="L180">            boolean invited =</span>
+<span class="fc" id="L181">                    other.getInviteeIds().contains(studentId);</span>
+
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">            boolean accepted =</span>
+                    invited
+<span class="fc bfc" id="L185" title="All 2 branches covered.">                            &amp;&amp; Event.ACCEPTED.equals(</span>
+<span class="fc" id="L186">                            other.responseOf(studentId));</span>
+
+<span class="pc bpc" id="L188" title="1 of 4 branches missed.">            if (scheduled</span>
+                    &amp;&amp; accepted
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">                    &amp;&amp; slot.overlaps(other.getSlot())) {</span>
+
+<span class="fc" id="L192">                throw new ValidationException(</span>
+                        &quot;response&quot;,
+                        &quot;Student already accepted an overlapping event&quot;);
+            }
+<span class="fc" id="L196">        }</span>
+<span class="fc" id="L197">    }</span>
+
+    /**
+     * Prevents attendance acceptance for events whose scheduled
+     * room is currently closed.
+     *
+     * @param event the event being accepted
+     */
+    private void validateRoomNotClosed(Event event) {
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (data.isRoomClosed(event.getRoomId(), event.getSlot())) {</span>
+<span class="fc" id="L207">            throw new ValidationException(</span>
+                    &quot;response&quot;,
+                    &quot;Cannot accept attendance for an event that needs replanning&quot;);
+        }
+<span class="fc" id="L211">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

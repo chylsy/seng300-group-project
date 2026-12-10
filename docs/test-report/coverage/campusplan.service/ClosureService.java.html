@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClosureService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">ClosureService.java</span></div><h1>ClosureService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.IdGenerator;
+import campusplan.domain.RoomClosure;
+import campusplan.domain.TimeInterval;
+import campusplan.error.NotFoundException;
+import campusplan.error.ValidationException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+//adds, removes and lists room closures
+public class ClosureService{
+    private final CampusPlanData data;
+    private final IdGenerator ids;
+
+<span class="fc" id="L18">    public ClosureService(CampusPlanData data, IdGenerator ids) {</span>
+<span class="fc" id="L19">        this.data=Objects.requireNonNull(data,&quot;data&quot;);</span>
+<span class="fc" id="L20">        this.ids=Objects.requireNonNull(ids,&quot;ids&quot;);</span>
+<span class="fc" id="L21">    }</span>
+
+    public RoomClosure addClosure(String roomId, TimeInterval interval){
+<span class="pc bpc" id="L24" title="1 of 2 branches missed.">        String id =roomId ==null ?null:roomId.trim();</span>
+<span class="pc bpc" id="L25" title="1 of 4 branches missed.">        if (id==null ||!data.getRooms().containsKey(id)) {</span>
+<span class="fc" id="L26">            throw new NotFoundException(&quot;Room&quot;, roomId);</span>
+        }
+<span class="fc" id="L28">        validate(id,interval);</span>
+<span class="fc" id="L29">        RoomClosure closure = new RoomClosure(ids.next(&quot;CL&quot;), id,interval);</span>
+<span class="fc" id="L30">        data.getClosures().put(closure.getId(), closure);   //change data last</span>
+<span class="fc" id="L31">        return closure;</span>
+    }
+
+    public void removeClosure(String closureId) {
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        String id=closureId == null ? null :closureId.trim();</span>
+<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (id==null ||data.getClosures().remove(id) == null){</span>
+
+<span class="fc" id="L38">            throw new NotFoundException(&quot;Closure&quot;, closureId);</span>
+        }
+<span class="fc" id="L40">    }</span>
+
+    public List&lt;RoomClosure&gt; listAll() {
+<span class="fc" id="L43">        List&lt;RoomClosure&gt; list = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (RoomClosure closure : data.getClosures().values()) {</span>
+<span class="fc" id="L45">            list.add(closure);</span>
+<span class="fc" id="L46">        }</span>
+<span class="pc" id="L47">        list.sort((a, b) -&gt; compareClosures(a, b));</span>
+<span class="fc" id="L48">        return list;</span>
+    }
+
+    //decides which closure comes first: room, then date, then start time, then id
+    private int compareClosures(RoomClosure a,RoomClosure b) {
+<span class="nc" id="L53">        int roomResult=a.getRoomId().compareTo(b.getRoomId());</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        if (roomResult!=0){</span>
+<span class="nc" id="L55">            return roomResult;</span>
+        }
+
+<span class="nc" id="L58">        int dateResult=a.getInterval().getDate().compareTo(b.getInterval().getDate());</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        if (dateResult!=0){</span>
+<span class="nc" id="L60">            return dateResult;</span>
+        }
+
+<span class="nc" id="L63">        int startResult = a.getInterval().getStart().compareTo(b.getInterval().getStart());</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        if (startResult!=0) {</span>
+<span class="nc" id="L65">            return startResult;</span>
+        }
+
+<span class="nc" id="L68">        return a.getId().compareTo(b.getId());</span>
+    }
+
+    public boolean isClosed(String roomId, TimeInterval slot){
+<span class="fc" id="L72">        return data.isRoomClosed(roomId, slot);</span>
+    }
+
+    //checks the closure rules without changing anything
+    private void validate(String roomId, TimeInterval interval) {
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        if (interval==null) {</span>
+<span class="nc" id="L78">            throw new ValidationException(&quot;interval&quot;, &quot;A closure needs a date, start and end time&quot;);</span>
+        }
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (RoomClosure existing :data.getClosures().values()) {</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (existing.sameAs(roomId, interval)) {</span>
+<span class="fc" id="L82">                throw new ValidationException(&quot;closure&quot;, &quot;That room already has this closure&quot;);</span>
+            }
+
+<span class="fc" id="L85">        }</span>
+<span class="fc" id="L86">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

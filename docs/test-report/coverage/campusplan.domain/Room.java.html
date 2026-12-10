@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Room.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.domain</a> &gt; <span class="el_source">Room.java</span></div><h1>Room.java</h1><pre class="source lang-java linenums">package campusplan.domain;
+
+import campusplan.error.ValidationException;
+import java.time.LocalTime;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Campus room (room editing is out of scope)
+ * Rules: immutable ID, name 1-60 characters after trimming, capacity 1-100, any subset of RoomFeature. Rooms are open daily from
+ * OPEN to CLOSE.
+ */
+public final class Room {
+
+<span class="fc" id="L18">    public static final LocalTime OPEN =LocalTime.of(8,0);</span>
+<span class="fc" id="L19">    public static final LocalTime CLOSE=LocalTime.of(22,0);</span>
+
+    public static final int MAX_NAME_LENGTH=60;
+    public static final int MIN_CAPACITY=1;
+    public static final int MAX_CAPACITY= 100;
+
+    private final String id;
+    private final String name;
+    private final int capacity;
+    private final Set&lt;RoomFeature&gt; features;
+
+<span class="fc" id="L30">    public Room(String id, String name, int capacity, Set&lt;RoomFeature&gt; features) {</span>
+<span class="fc" id="L31">        this.id =Validation.requireText(id, 1, 100, &quot;id&quot;);</span>
+<span class="fc" id="L32">        this.name=Validation.requireText(name, 1, MAX_NAME_LENGTH, &quot;name&quot;);</span>
+<span class="fc" id="L33">        this.capacity=Validation.requireRange(capacity, MIN_CAPACITY, MAX_CAPACITY, &quot;capacity&quot;);</span>
+<span class="fc" id="L34">        this.features=copyFeatures(features);</span>
+<span class="fc" id="L35">    }</span>
+
+    private static Set&lt;RoomFeature&gt; copyFeatures(Set&lt;RoomFeature&gt; features) {
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (features ==null){</span>
+<span class="fc" id="L39">            throw new ValidationException(&quot;features&quot;,&quot;Features must not be null. Use an empty set for no features.&quot;);</span>
+        }
+<span class="fc" id="L41">        EnumSet&lt;RoomFeature&gt; copy=EnumSet.noneOf(RoomFeature.class);</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        for (RoomFeature feature:features){</span>
+<span class="fc bfc" id="L43" title="All 2 branches covered.">            if (feature==null){</span>
+<span class="fc" id="L44">                throw new ValidationException(&quot;features&quot;, &quot;Features must not contain null.&quot;);</span>
+            }
+<span class="fc" id="L46">            copy.add(feature);</span>
+<span class="fc" id="L47">        }</span>
+<span class="fc" id="L48">        return Collections.unmodifiableSet(copy);</span>
+    }
+
+    //true when room has enough seats for this many people
+    public boolean canHold(int people){
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        return people &lt;=capacity;</span>
+    }
+
+    //true when the room provides every required feature, null/empty means no requirement
+    public boolean hasAll(Set&lt;RoomFeature&gt; required) {
+<span class="fc bfc" id="L58" title="All 4 branches covered.">        return required ==null||features.containsAll(required);</span>
+    }
+
+    //key for the unique name case, the name is already trimmed
+    public String nameKey(){
+<span class="fc" id="L63">        return name.toLowerCase(Locale.ROOT);</span>
+    }
+    public String getId(){
+<span class="fc" id="L66">        return id;</span>
+    }
+
+    public String getName(){
+<span class="fc" id="L70">        return name;</span>
+    }
+
+    public int getCapacity(){
+<span class="fc" id="L74">        return capacity;</span>
+    }
+
+    public Set&lt;RoomFeature&gt; getFeatures(){
+<span class="fc" id="L78">        return features;</span>
+    }
+
+    @Override
+    public boolean equals(Object o){
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (this==o) {</span>
+<span class="nc" id="L84">            return true;</span>
+        }
+        //check if the other object is null or not even a Room
+<span class="pc bpc" id="L87" title="2 of 4 branches missed.">        if (o ==null ||getClass()!=o.getClass()){</span>
+<span class="nc" id="L88">            return false;</span>
+        }
+        //cast the object to a Room so we can access its fields
+<span class="fc" id="L91">        Room other = (Room) o;</span>
+        //compare their IDs
+<span class="fc" id="L93">        return id.equals(other.id);</span>
+    }
+    @Override
+    public int hashCode() {
+<span class="fc" id="L97">        return Objects.hash(id);</span>
+    }
+    @Override
+    public String toString() {
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        return name + &quot; (id &quot; +id + &quot;,capacity &quot;+ capacity+ &quot;,features &quot; + (features.isEmpty()? &quot;none&quot;:features) + &quot;)&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

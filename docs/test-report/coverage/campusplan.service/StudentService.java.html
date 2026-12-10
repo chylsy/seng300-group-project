@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StudentService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">StudentService.java</span></div><h1>StudentService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.IdGenerator;
+import campusplan.domain.Student;
+import campusplan.domain.Validation;
+import campusplan.error.DuplicateEmailException;
+import campusplan.error.NotFoundException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/*rules
+- mutate after validation
+- throw CampusPlanExeption if invalid
+- emails need to be unique
+- no deletion
+ */
+
+public class StudentService {
+
+    private static final String ID_PREFIX = &quot;S&quot;; //student id's start with: S
+
+    private final CampusPlanData data;
+    private final IdGenerator ids;
+
+<span class="fc" id="L29">    public StudentService(CampusPlanData data, IdGenerator ids){</span>
+<span class="fc" id="L30">        this.data = Objects.requireNonNull(data, &quot;data&quot;);</span>
+<span class="fc" id="L31">        this.ids = Objects.requireNonNull(ids, &quot;ids&quot;);</span>
+
+<span class="fc" id="L33">    }</span>
+
+    public Student create(String name, String email){
+        /*validate first */
+<span class="fc" id="L37">        String validName = Validation.requireText(name, 1, 100, &quot;name&quot;);</span>
+<span class="fc" id="L38">        String validEmail = Validation.requireEmail(email);</span>
+        
+        /*reject duplicates */
+<span class="fc" id="L41">        Optional&lt;Student&gt; existing = data.findByEmail(validEmail);</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        if (existing.isPresent()){</span>
+<span class="fc" id="L43">            throw new DuplicateEmailException(validEmail);</span>
+        }
+<span class="fc" id="L45">        String id = ids.next(ID_PREFIX);</span>
+<span class="fc" id="L46">        Student student = new Student(id, validName, validEmail);</span>
+<span class="fc" id="L47">        getStudentMap().put(id, student);</span>
+<span class="fc" id="L48">        return student;</span>
+
+
+    }
+    public Student edit(String id, String name, String email){
+<span class="fc" id="L53">        Student student = get(id);</span>
+
+<span class="fc" id="L55">        String validName = Validation.requireText(name, 1, 100, &quot;name&quot;);</span>
+<span class="fc" id="L56">        String validEmail = Validation.requireEmail(email);</span>
+
+        /*make sure nobody else is using the same email */
+<span class="fc" id="L59">        Optional&lt;Student&gt; existing = data.findByEmail(validEmail);</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        if(existing.isPresent()){</span>
+<span class="fc" id="L61">            Student owner = existing.get();</span>
+<span class="fc" id="L62">            boolean isSameStudent = owner.getId().equals(student.getId());</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            if (!isSameStudent){</span>
+<span class="fc" id="L64">                throw new DuplicateEmailException(validEmail);</span>
+            }
+        }
+<span class="fc" id="L67">        student.setName(validName);</span>
+<span class="fc" id="L68">        student.setEmail(validEmail);</span>
+<span class="fc" id="L69">        return student;</span>
+
+    }
+    public Student get(String id){
+        /*throw NotFound if no matches with this id */
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if(id == null){</span>
+<span class="fc" id="L75">            throw new NotFoundException(&quot;Student&quot;, id);</span>
+        }
+        /*remove extra whitespace */
+<span class="fc" id="L78">        String validId = id.trim();</span>
+
+<span class="fc" id="L80">        Student student = getStudentMap().get(validId);</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (student == null){</span>
+<span class="fc" id="L82">            throw new NotFoundException(&quot;Student&quot;, id);</span>
+        }
+<span class="fc" id="L84">        return student; </span>
+
+    }/* return student list sorted by name
+        changing the list does not change stored students */
+    public List&lt;Student&gt; listAll(){
+<span class="fc" id="L89">        List&lt;Student&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        for (Student student : getStudentMap().values()) {</span>
+<span class="fc" id="L91">            result.add(student);</span>
+<span class="fc" id="L92">        }</span>
+ 
+<span class="fc" id="L94">        sortByNameThenId(result);</span>
+<span class="fc" id="L95">        return result;</span>
+
+    }/*search by name or email */
+    public List&lt;Student&gt; search(String text){
+<span class="fc bfc" id="L99" title="All 4 branches covered.">        if (text == null || text.isBlank()) {</span>
+
+            /*empty text returns all students */
+<span class="fc" id="L102">            return listAll();</span>
+        }
+ 
+        /*ignore the case when comparing */
+<span class="fc" id="L106">        String searchText = text.trim().toLowerCase();</span>
+ 
+<span class="fc" id="L108">        List&lt;Student&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        for (Student student : getStudentMap().values()) {</span>
+<span class="fc" id="L110">            String name = student.getName().toLowerCase();</span>
+<span class="fc" id="L111">            String email = student.getEmail().toLowerCase();</span>
+ 
+<span class="fc bfc" id="L113" title="All 4 branches covered.">            if (name.contains(searchText) || email.contains(searchText)) {</span>
+<span class="fc" id="L114">                result.add(student);</span>
+            }
+<span class="fc" id="L116">        }</span>
+ 
+<span class="fc" id="L118">        sortByNameThenId(result);</span>
+<span class="fc" id="L119">        return result;</span>
+        
+    }
+    /*helper methods */
+    /*map where students are stored */
+    private Map&lt;String, Student&gt; getStudentMap() {
+<span class="fc" id="L125">        return data.getStudents();</span>
+    }
+
+    private void sortByNameThenId(List&lt;Student&gt; list) {
+        /*if two students have the same name, the one with smaller id comes first */
+<span class="fc" id="L130">        list.sort((a, b) -&gt; compareByNameThenId(a, b));</span>
+<span class="fc" id="L131">    }</span>
+    /*decides which student comes first. return a negative num if student a comes first, positive if student b comes first, 0 if same */
+    private int compareByNameThenId(Student a, Student b) {
+<span class="fc" id="L134">        int nameResult = a.getName().compareToIgnoreCase(b.getName());</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (nameResult != 0) {</span>
+<span class="fc" id="L136">            return nameResult;                  // names are diff, the name decides</span>
+        }
+<span class="fc" id="L138">        return a.getId().compareTo(b.getId());  // same name, the id decides</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
