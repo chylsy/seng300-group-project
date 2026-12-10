@@ -47,9 +47,9 @@
 
 ### Parth Singh — CR-02 Replacement History and Undo/Redo
 
-- Connected replacement confirmation to the undo/redo history so the reservation, attendance responses, and rescheduling history are restored together.
-- Added read-only rescheduling history that survives a restart. A date or time change resets responses to `PENDING`, while a room-only change keeps them.
-- Added `ReplanningHistoryTest` to cover undo and redo, rejected replacements, and saving and reloading history. [PR #73](https://github.com/chylsy/seng300-group-project/pull/74)
+- Added a service-level replacement path that records the previous room, time slot, and attendance responses. A date or time change resets active responses to `PENDING`, while a room-only change preserves them.
+- Added `ReplanningHistoryTest` coverage for undo and redo, failed replacement validation, and saving and reloading history. [PR #74](https://github.com/chylsy/seng300-group-project/pull/74)
+- Known limitation: CLI replacement confirmation uses `ReplanService` and does not append the event's rescheduling history. See `KI-01`.
 
 ### Favour Iheanyichukwu - (CR-01 / CR-02 P2-to-P3 Migration & Persistence)
 - Bumped `JsonDataStore` `SCHEMA_VERSION` from `1` to `2` while keeping `P2_SCHEMA_VERSION = 1` supported on load, allowing P2 saved files (including `sample-data/p2-baseline.json`) to load cleanly without manual edits.
