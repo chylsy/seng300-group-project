@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RoomCatalogService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">RoomCatalogService.java</span></div><h1>RoomCatalogService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Room;
+import campusplan.domain.RoomFeature;
+import campusplan.domain.Validation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.Objects;
+
+/**
+ * Read only access to the room catalogue for P1. Also never changes data so a failed call cannot damage records
+ * Sorted by ascending room ID.
+ */
+public class RoomCatalogService {
+<span class="fc" id="L18">    private static final Comparator&lt;Room&gt; BY_ID=Comparator.comparing(Room::getId);</span>
+    private final CampusPlanData data;
+
+<span class="fc" id="L21">    public RoomCatalogService(CampusPlanData data) {</span>
+<span class="fc" id="L22">        this.data=Objects.requireNonNull(data, &quot;data&quot;);</span>
+<span class="fc" id="L23">    }</span>
+
+    //all rooms in the catalogue sorted by ID, returning a new list each time
+    public List&lt;Room&gt; listAll() {
+<span class="fc" id="L27">        List&lt;Room&gt; rooms=new ArrayList&lt;&gt;(data.getRooms().values());</span>
+<span class="fc" id="L28">        rooms.sort(BY_ID);</span>
+<span class="fc" id="L29">        return rooms;</span>
+    }
+
+    /**
+     * Rooms with at least minCapacity seats that provide every required feature.
+     * @param minCapacity minimum seats 1-100
+     * @param required features every result must have, null/empty means no feature filter
+     */
+    public List&lt;Room&gt; filter(int minCapacity, Set&lt;RoomFeature&gt; required) {
+<span class="fc" id="L38">        Validation.requireRange(minCapacity, Room.MIN_CAPACITY, Room.MAX_CAPACITY, &quot;minCapacity&quot;);</span>
+<span class="fc" id="L39">        List&lt;Room&gt; matches=new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        for (Room room :data.getRooms().values()) {</span>
+<span class="fc bfc" id="L41" title="All 4 branches covered.">            if (room.canHold(minCapacity)&amp;&amp;room.hasAll(required)){</span>
+<span class="fc" id="L42">                matches.add(room); //match found</span>
+            }
+
+<span class="fc" id="L45">        }</span>
+<span class="fc" id="L46">        matches.sort(BY_ID);</span>
+<span class="fc" id="L47">        return matches;</span>
+    }
+
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

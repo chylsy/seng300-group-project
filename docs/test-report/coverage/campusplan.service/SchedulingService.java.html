@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SchedulingService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">SchedulingService.java</span></div><h1>SchedulingService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Event;
+import campusplan.domain.EventStatus;
+import campusplan.domain.PreviewReplacement;
+import campusplan.domain.SuggestionResult;
+import campusplan.domain.TimeInterval;
+import campusplan.error.NotFoundException;
+import campusplan.error.ValidationException;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+//scheduling operations
+public class SchedulingService {
+    private final CampusPlanData data;
+    private final EligibilityRule rule;
+    private final SuggestionGenerator generator;
+
+<span class="fc" id="L23">    public SchedulingService(CampusPlanData data,EligibilityRule rule) {</span>
+<span class="fc" id="L24">        this.data=Objects.requireNonNull(data,&quot;data&quot;);</span>
+<span class="fc" id="L25">        this.rule=Objects.requireNonNull(rule,&quot;rule&quot;);</span>
+<span class="fc" id="L26">        this.generator=new SuggestionGenerator(data,rule);</span>
+<span class="fc" id="L27">    }</span>
+
+    //top five room and time suggestions for an event
+    public SuggestionResult suggest(String eventId) {
+<span class="fc bfc" id="L31" title="All 2 branches covered.">        String id=eventId ==null ?null :eventId.trim();</span>
+<span class="fc bfc" id="L32" title="All 2 branches covered.">        Event event = id ==null ? null :data.getEvents().get(id);</span>
+
+<span class="fc bfc" id="L34" title="All 2 branches covered.">        if (event ==null){</span>
+<span class="fc" id="L35">            throw new NotFoundException(&quot;Event&quot;,eventId);</span>
+        }
+<span class="pc bpc" id="L37" title="1 of 2 branches missed.">        if (event.getStatus()==EventStatus.CANCELLED) {</span>
+<span class="nc" id="L38">            throw new ValidationException(&quot;status&quot;,&quot;Cancelled events cannot be scheduled&quot;);</span>
+        }
+<span class="fc" id="L40">        return generator.generate(event);</span>
+    }
+    public SuggestionResult suggestReplacements(String eventId) {
+<span class="fc" id="L43">        Event event = findScheduledEvent(eventId);</span>
+<span class="fc" id="L44">        return generator.generate(event, event.getRoomId(), event.getSlot());</span>
+    }
+
+    //CR-02:shows what would change, changes nothing
+    public PreviewReplacement replacementPreview(String eventId, String newRoomId, TimeInterval newSlot) {
+<span class="fc" id="L49">        Event event = findScheduledEvent(eventId);</span>
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        if (newSlot == null) {</span>
+<span class="nc" id="L51">            throw new ValidationException(&quot;slot&quot;,&quot;A proposed time is required&quot;);</span>
+        }
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">        String roomId = newRoomId == null ? null : newRoomId.trim();</span>
+<span class="pc bpc" id="L54" title="1 of 4 branches missed.">        if (roomId == null || !data.getRooms().containsKey(roomId)) {</span>
+<span class="fc" id="L55">            throw new NotFoundException(&quot;Room&quot;, newRoomId);</span>
+        }
+
+<span class="fc" id="L58">        TimeInterval oldSlot = event.getSlot();</span>
+<span class="fc" id="L59">        boolean sameTime = sameSlot(oldSlot, newSlot);</span>
+<span class="fc bfc" id="L60" title="All 4 branches covered.">        if (sameTime &amp;&amp; roomId.equals(event.getRoomId())) {</span>
+<span class="fc" id="L61">            throw new ValidationException(&quot;plan&quot;,&quot;The proposal is the event's current room and time&quot;);</span>
+        }
+
+<span class="fc" id="L64">        List&lt;String&gt; eligible = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L65">        List&lt;String&gt; losingEligibility = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (String studentId : event.getInviteeIds()) {</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            boolean eligibleNow = rule.ineligibleReason(event, studentId, oldSlot) == null;</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            boolean eligibleAfter = rule.ineligibleReason(event, studentId, newSlot) == null;</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">            if (eligibleAfter) {</span>
+<span class="fc" id="L70">                eligible.add(studentId);</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">            } else if (eligibleNow) {</span>
+<span class="fc" id="L72">                losingEligibility.add(studentId);</span>
+            }
+<span class="fc" id="L74">        }</span>
+
+        
+<span class="fc" id="L77">        Map&lt;String, String&gt; responsesToReset = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (!sameTime) {</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            for (String studentId : event.getInviteeIds()) {</span>
+<span class="fc" id="L80">                String response = event.responseOf(studentId);</span>
+<span class="pc bpc" id="L81" title="1 of 4 branches missed.">                if (response != null &amp;&amp; !Event.PENDING.equals(response)) {</span>
+<span class="fc" id="L82">                    responsesToReset.put(studentId, response);</span>
+                }
+<span class="fc" id="L84">            }</span>
+        }
+
+<span class="fc" id="L87">        return new PreviewReplacement(event.getId(), event.getRoomId(), oldSlot, roomId, newSlot,</span>
+                eligible, losingEligibility, responsesToReset);
+    }
+    
+    private Event findScheduledEvent(String eventId) { 
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        String id=eventId ==null ?null :eventId.trim();</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        Event event = id ==null ? null :data.getEvents().get(id);</span>
+
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        if (event ==null){</span>
+<span class="fc" id="L96">            throw new NotFoundException(&quot;Event&quot;,eventId);</span>
+        }
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (event.getStatus() != EventStatus.SCHEDULED) {</span>
+<span class="fc" id="L99">            throw new ValidationException(&quot;status&quot;,&quot;Only SCHEDULED events can be replanned&quot;);</span>
+        }
+<span class="fc" id="L101">        return event;</span>
+    }
+
+    static boolean sameSlot(TimeInterval a, TimeInterval b) { 
+<span class="pc bpc" id="L105" title="2 of 4 branches missed.">        if (a == null || b == null) {</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">            return a == b;</span>
+        }
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">        return a.getDate().equals(b.getDate())</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">                &amp;&amp; a.getStart().equals(b.getStart())</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                &amp;&amp; a.getEnd().equals(b.getEnd());</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

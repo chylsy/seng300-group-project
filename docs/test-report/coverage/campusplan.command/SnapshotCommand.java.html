@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SnapshotCommand.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.command</a> &gt; <span class="el_source">SnapshotCommand.java</span></div><h1>SnapshotCommand.java</h1><pre class="source lang-java linenums">package campusplan.command;
+
+import campusplan.domain.CampusPlanData;
+import java.util.function.Supplier;
+
+/** Captures both sides so replay preserves generated IDs and related records. */
+final class SnapshotCommand&lt;T&gt; implements Command&lt;T&gt; {
+    private final CampusPlanData data;
+    private final String description;
+    private final Supplier&lt;T&gt; mutation;
+    private CampusPlanData before;
+    private CampusPlanData after;
+
+<span class="fc" id="L14">    SnapshotCommand(CampusPlanData data, String description, Supplier&lt;T&gt; mutation) {</span>
+<span class="fc" id="L15">        this.data = data;</span>
+<span class="fc" id="L16">        this.description = description;</span>
+<span class="fc" id="L17">        this.mutation = mutation;</span>
+<span class="fc" id="L18">    }</span>
+
+    public T execute() {
+<span class="fc" id="L21">        before = data.deepCopy();</span>
+        try {
+<span class="fc" id="L23">            T result = mutation.get();</span>
+<span class="fc" id="L24">            after = data.deepCopy();</span>
+<span class="fc" id="L25">            return result;</span>
+<span class="fc" id="L26">        } catch (RuntimeException failure) {</span>
+<span class="fc" id="L27">            data.restoreFrom(before);</span>
+<span class="fc" id="L28">            throw failure;</span>
+        }
+    }
+
+<span class="fc" id="L32">    public void undo() { data.restoreFrom(before); }</span>
+<span class="fc" id="L33">    public void redo() { data.restoreFrom(after); }</span>
+<span class="nc" id="L34">    public String description() { return description; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

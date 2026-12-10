@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EventDraftRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.domain</a> &gt; <span class="el_source">EventDraftRequest.java</span></div><h1>EventDraftRequest.java</h1><pre class="source lang-java linenums">package campusplan.domain;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+//what the organizer submits to create or edit a draft; read-only once built
+public final class EventDraftRequest {
+    private final String title;
+    private final List&lt;String&gt; inviteeIds;
+    private final LocalDate windowStart;
+    private final LocalDate windowEnd;
+    private final int durationMinutes;
+    private final Set&lt;RoomFeature&gt; requiredFeatures;
+    private final int minAttendance;
+
+    public EventDraftRequest(String title, List&lt;String&gt; inviteeIds, LocalDate windowStart,
+                             LocalDate windowEnd, int durationMinutes,
+<span class="fc" id="L20">                             Set&lt;RoomFeature&gt; requiredFeatures, int minAttendance) {</span>
+<span class="fc" id="L21">        this.title = title;</span>
+        //copies, so changing the caller's lists later cannot change this request
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">        this.inviteeIds = inviteeIds == null ? List.of() : List.copyOf(inviteeIds);</span>
+<span class="fc" id="L24">        this.windowStart = windowStart;</span>
+<span class="fc" id="L25">        this.windowEnd = windowEnd;</span>
+<span class="fc" id="L26">        this.durationMinutes = durationMinutes;</span>
+<span class="pc bpc" id="L27" title="1 of 2 branches missed.">        this.requiredFeatures = requiredFeatures == null ? Set.of() : Set.copyOf(requiredFeatures);</span>
+<span class="fc" id="L28">        this.minAttendance = minAttendance;</span>
+<span class="fc" id="L29">    }</span>
+
+<span class="fc" id="L31">    public String getTitle() { return title; }</span>
+<span class="fc" id="L32">    public List&lt;String&gt; getInviteeIds() { return inviteeIds; }</span>
+<span class="fc" id="L33">    public LocalDate getWindowStart() { return windowStart; }</span>
+<span class="fc" id="L34">    public LocalDate getWindowEnd() { return windowEnd; }</span>
+<span class="fc" id="L35">    public int getDurationMinutes() { return durationMinutes; }</span>
+<span class="fc" id="L36">    public Set&lt;RoomFeature&gt; getRequiredFeatures() { return requiredFeatures; }</span>
+<span class="fc" id="L37">    public int getMinAttendance() { return minAttendance; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SeedDataLoader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">SeedDataLoader.java</span></div><h1>SeedDataLoader.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.*;
+import campusplan.error.StorageException;
+import com.google.gson.*;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.*;
+
+<span class="fc" id="L14">public final class SeedDataLoader {</span>
+<span class="fc" id="L15">    private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();</span>
+
+    public CampusPlanData loadSeedData(Path path) {
+<span class="fc" id="L18">        return loadFromJson(path);</span>
+    }
+
+    public CampusPlanData loadFromJson(Path path) {
+<span class="pc bpc" id="L22" title="1 of 2 branches missed.">        Validation.require(path != null, &quot;path&quot;, &quot;Seed file path is required.&quot;);</span>
+        try {
+<span class="fc" id="L24">            JsonObject root = JSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);</span>
+<span class="pc bpc" id="L25" title="1 of 2 branches missed.">            Validation.require(root != null, &quot;seed&quot;, &quot;Seed JSON must contain an object.&quot;);</span>
+<span class="fc bfc" id="L26" title="All 2 branches covered.">            Validation.require(integer(root, &quot;schemaVersion&quot;) == 1,</span>
+                    &quot;schemaVersion&quot;, &quot;Unsupported seed schema version; expected 1.&quot;);
+<span class="fc" id="L28">            CampusPlanData data = new CampusPlanData();</span>
+<span class="fc" id="L29">            loadStudents(array(root, &quot;students&quot;), data);</span>
+<span class="fc" id="L30">            loadRooms(array(root, &quot;rooms&quot;), data);</span>
+<span class="fc" id="L31">            loadAvailability(array(root, &quot;availability&quot;), data);</span>
+<span class="fc" id="L32">            loadEvents(array(root, &quot;events&quot;), data);</span>
+<span class="fc" id="L33">            return data;</span>
+<span class="fc" id="L34">        } catch (IOException | RuntimeException error) {</span>
+<span class="fc" id="L35">            throw new StorageException(path, &quot;Could not load seed file &quot; + path + &quot;: &quot; + error.getMessage(), error);</span>
+        }
+    }
+
+    public void loadIntoEmpty(Path path, CampusPlanData target) {
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">        Validation.require(target != null, &quot;data&quot;, &quot;Application data is required.&quot;);</span>
+<span class="fc" id="L41">        Validation.require(target.isEmpty(), &quot;seed&quot;, &quot;Seed data can only be loaded into an empty application.&quot;);</span>
+<span class="fc" id="L42">        CampusPlanData staged = loadFromJson(path);</span>
+<span class="fc" id="L43">        target.loadSeedIfEmpty(staged);</span>
+<span class="fc" id="L44">    }</span>
+
+    private static void loadStudents(JsonArray rows, CampusPlanData data) {
+<span class="fc" id="L47">        Set&lt;String&gt; emails = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L49">            JsonObject o = object(row, &quot;student&quot;);</span>
+<span class="fc" id="L50">            Student student = new Student(id(o), text(o, &quot;name&quot;), text(o, &quot;email&quot;));</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">            Validation.require(!data.getStudents().containsKey(student.getId()), &quot;id&quot;, &quot;Duplicate student ID.&quot;);</span>
+<span class="fc" id="L52">            Validation.require(emails.add(student.emailKey()), &quot;email&quot;, &quot;Duplicate student email.&quot;);</span>
+<span class="fc" id="L53">            data.getStudents().put(student.getId(), student);</span>
+<span class="fc" id="L54">        }</span>
+<span class="fc" id="L55">    }</span>
+
+    private static void loadRooms(JsonArray rows, CampusPlanData data) {
+<span class="fc" id="L58">        Set&lt;String&gt; names = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L60">            JsonObject o = object(row, &quot;room&quot;);</span>
+<span class="fc" id="L61">            Room room = new Room(id(o), text(o, &quot;name&quot;), integer(o, &quot;capacity&quot;), features(o, &quot;features&quot;));</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">            Validation.require(!data.getRooms().containsKey(room.getId()), &quot;id&quot;, &quot;Duplicate room ID.&quot;);</span>
+<span class="fc" id="L63">            Validation.require(names.add(room.nameKey()), &quot;name&quot;, &quot;Duplicate room name.&quot;);</span>
+<span class="fc" id="L64">            data.getRooms().put(room.getId(), room);</span>
+<span class="fc" id="L65">        }</span>
+<span class="fc" id="L66">    }</span>
+
+    private static void loadAvailability(JsonArray rows, CampusPlanData data) {
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L70">            JsonObject o = object(row, &quot;availability&quot;);</span>
+<span class="fc" id="L71">            String studentId = Validation.requireText(text(o, &quot;studentId&quot;), 1, 100, &quot;studentId&quot;);</span>
+<span class="fc" id="L72">            Validation.require(data.getStudents().containsKey(studentId), &quot;studentId&quot;, &quot;Unknown student in availability.&quot;);</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">            Validation.require(!data.getAvailability().containsKey(studentId), &quot;studentId&quot;, &quot;Duplicate availability record.&quot;);</span>
+<span class="fc" id="L74">            StudentAvailability availability = new StudentAvailability(studentId);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            for (JsonElement item : array(o, &quot;intervals&quot;)) {</span>
+<span class="fc" id="L76">                JsonObject interval = object(item, &quot;interval&quot;);</span>
+<span class="fc" id="L77">                LocalDate date = LocalDate.parse(text(interval, &quot;date&quot;));</span>
+<span class="fc" id="L78">                LocalTime start = LocalTime.parse(text(interval, &quot;start&quot;));</span>
+<span class="fc" id="L79">                LocalTime end = LocalTime.parse(text(interval, &quot;end&quot;));</span>
+<span class="fc" id="L80">                Validation.onHalfHour(start);</span>
+<span class="fc" id="L81">                Validation.onHalfHour(end);</span>
+<span class="fc" id="L82">                Validation.require(start.isBefore(end), &quot;interval&quot;, &quot;Start must precede end.&quot;);</span>
+<span class="fc bfc" id="L83" title="All 4 branches covered.">                Validation.require(!start.isBefore(Room.OPEN) &amp;&amp; !end.isAfter(Room.CLOSE),</span>
+                        &quot;interval&quot;, &quot;Availability must be within 08:00-22:00.&quot;);
+<span class="fc" id="L85">                availability.add(new TimeInterval(date, start, end));</span>
+<span class="fc" id="L86">            }</span>
+<span class="fc" id="L87">            data.getAvailability().put(studentId, availability);</span>
+<span class="fc" id="L88">        }</span>
+<span class="fc" id="L89">    }</span>
+
+    private static void loadEvents(JsonArray rows, CampusPlanData data) {
+<span class="fc" id="L92">        CampusPlanData validationData = new CampusPlanData();</span>
+<span class="fc" id="L93">        validationData.getStudents().putAll(data.getStudents());</span>
+<span class="fc" id="L94">        EventPlanningService validator = new EventPlanningService(validationData);</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L96">            JsonObject o = object(row, &quot;event&quot;);</span>
+<span class="fc" id="L97">            String id = id(o);</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            Validation.require(!data.getEvents().containsKey(id), &quot;id&quot;, &quot;Duplicate event ID.&quot;);</span>
+<span class="fc" id="L99">            Validation.require(text(o, &quot;status&quot;).equals(&quot;DRAFT&quot;), &quot;status&quot;, &quot;Seed events must be DRAFT.&quot;);</span>
+<span class="fc" id="L100">            List&lt;String&gt; invitees = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            for (JsonElement value : array(o, &quot;inviteeIds&quot;)) {</span>
+<span class="fc" id="L102">                invitees.add(Validation.requireText(string(value, &quot;inviteeId&quot;), 1, 100, &quot;inviteeId&quot;));</span>
+<span class="fc" id="L103">            }</span>
+<span class="fc" id="L104">            EventDraftRequest request = new EventDraftRequest(text(o, &quot;title&quot;), invitees,</span>
+<span class="fc" id="L105">                    LocalDate.parse(text(o, &quot;windowStart&quot;)), LocalDate.parse(text(o, &quot;windowEnd&quot;)),</span>
+<span class="fc" id="L106">                    integer(o, &quot;durationMinutes&quot;), features(o, &quot;requiredFeatures&quot;), integer(o, &quot;minAttendance&quot;));</span>
+<span class="fc" id="L107">            validator.createDraft(request);</span>
+<span class="fc" id="L108">            Event event = new Event(id, request);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            for (String studentId : invitees) {</span>
+<span class="fc" id="L110">                event.getResponses().put(studentId, &quot;PENDING&quot;);</span>
+<span class="fc" id="L111">            }</span>
+<span class="fc" id="L112">            data.getEvents().put(id, event);</span>
+<span class="fc" id="L113">        }</span>
+<span class="fc" id="L114">    }</span>
+
+    private static String id(JsonObject o) {
+<span class="fc" id="L117">        return Validation.requireText(text(o, &quot;id&quot;), 1, 100, &quot;id&quot;);</span>
+    }
+
+    private static Set&lt;RoomFeature&gt; features(JsonObject o, String field) {
+<span class="fc" id="L121">        Set&lt;RoomFeature&gt; result = EnumSet.noneOf(RoomFeature.class);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        for (JsonElement value : array(o, field)) {</span>
+<span class="fc" id="L123">            RoomFeature feature = RoomFeature.valueOf(string(value, field));</span>
+<span class="fc" id="L124">            Validation.require(result.add(feature), field, &quot;Duplicate room feature.&quot;);</span>
+<span class="fc" id="L125">        }</span>
+<span class="fc" id="L126">        return result;</span>
+    }
+
+    private static JsonElement required(JsonObject o, String field) {
+<span class="fc" id="L130">        JsonElement value = o.get(field);</span>
+<span class="fc bfc" id="L131" title="All 4 branches covered.">        Validation.require(value != null &amp;&amp; !value.isJsonNull(), field, field + &quot; is required.&quot;);</span>
+<span class="fc" id="L132">        return value;</span>
+    }
+
+    private static String text(JsonObject o, String field) {
+<span class="fc" id="L136">        return string(required(o, field), field);</span>
+    }
+
+    private static String string(JsonElement value, String field) {
+<span class="pc bpc" id="L140" title="2 of 4 branches missed.">        Validation.require(value.isJsonPrimitive() &amp;&amp; value.getAsJsonPrimitive().isString(),</span>
+                field, field + &quot; must be a string.&quot;);
+<span class="fc" id="L142">        return value.getAsString();</span>
+    }
+
+    private static int integer(JsonObject o, String field) {
+<span class="fc" id="L146">        JsonElement value = required(o, field);</span>
+<span class="pc bpc" id="L147" title="1 of 4 branches missed.">        Validation.require(value.isJsonPrimitive() &amp;&amp; value.getAsJsonPrimitive().isNumber(),</span>
+                field, field + &quot; must be an integer.&quot;);
+<span class="fc" id="L149">        return value.getAsBigDecimal().intValueExact();</span>
+    }
+
+    private static JsonArray array(JsonObject o, String field) {
+<span class="fc" id="L153">        JsonElement value = required(o, field);</span>
+<span class="fc" id="L154">        Validation.require(value.isJsonArray(), field, field + &quot; must be an array.&quot;);</span>
+<span class="fc" id="L155">        return value.getAsJsonArray();</span>
+    }
+
+    private static JsonObject object(JsonElement value, String field) {
+<span class="fc" id="L159">        Validation.require(value.isJsonObject(), field, field + &quot; must be an object.&quot;);</span>
+<span class="fc" id="L160">        return value.getAsJsonObject();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

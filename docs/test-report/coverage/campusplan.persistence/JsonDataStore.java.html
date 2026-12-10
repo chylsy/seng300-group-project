@@ -1,0 +1,682 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsonDataStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.persistence</a> &gt; <span class="el_source">JsonDataStore.java</span></div><h1>JsonDataStore.java</h1><pre class="source lang-java linenums">package campusplan.persistence;
+
+import campusplan.domain.*;
+import campusplan.error.CorruptDataException;
+import campusplan.error.StorageException;
+import com.google.gson.*;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+
+/**
+ * {@link DataStore} implementation that reads and writes {@link CampusPlanData}
+ * as a JSON file.
+ * &lt;p&gt;
+ * Key behaviors specified in UML and P1 constraints:
+ * &lt;ul&gt;
+ * &lt;li&gt;Atomic writes ({@link #writeAtomically(String)}): saves to a temporary
+ * file before renaming,
+ * ensuring a failed write leaves the previous valid file intact.&lt;/li&gt;
+ * &lt;li&gt;Corrupt file handling: throwing {@link CorruptDataException} when
+ * encountering corrupt or
+ * malformed data.&lt;/li&gt;
+ * &lt;li&gt;Existence check ({@link #exists()}): verifies whether the backing file
+ * exists.&lt;/li&gt;
+ * &lt;/ul&gt;
+ * &lt;/p&gt;
+ */
+public final class JsonDataStore implements DataStore {
+
+    private static final int P2_SCHEMA_VERSION = 1;
+    private static final int SCHEMA_VERSION = 2;
+<span class="fc" id="L40">    private static final Gson GSON = new GsonBuilder()</span>
+<span class="fc" id="L41">            .setStrictness(Strictness.STRICT)</span>
+<span class="fc" id="L42">            .setPrettyPrinting()</span>
+<span class="fc" id="L43">            .create();</span>
+
+    private final Path file;
+    private boolean pendingMigrationBackup;
+
+    /**
+     * Constructs a JsonDataStore targeting the specified file path.
+     *
+     * @param file path to the persistent JSON file
+     */
+<span class="fc" id="L53">    public JsonDataStore(Path file) {</span>
+<span class="fc" id="L54">        this.file = Objects.requireNonNull(file, &quot;file must not be null&quot;);</span>
+<span class="fc" id="L55">    }</span>
+
+    /**
+     * Checks if the backing JSON file exists.
+     *
+     * @return {@code true} if the file exists and is a regular file
+     */
+    @Override
+    public boolean exists() {
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">        return Files.exists(file) &amp;&amp; Files.isRegularFile(file);</span>
+    }
+
+    /**
+     * Loads application data from the persistent JSON file.
+     * &lt;p&gt;
+     * If the file does not exist, an empty {@link CampusPlanData} is returned.
+     * If the file exists but contains corrupted, invalid, or schema-violating data,
+     * {@link CorruptDataException} is thrown.
+     * &lt;/p&gt;
+     *
+     * @return the loaded dataset
+     * @throws CorruptDataException if the file exists but cannot be parsed or
+     *                              validated
+     * @throws StorageException     if an I/O error occurs while reading the file
+     */
+    @Override
+    public CampusPlanData load() {
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (!exists()) {</span>
+<span class="fc" id="L83">            return new CampusPlanData();</span>
+        }
+
+        String json;
+        try {
+<span class="fc" id="L88">            json = Files.readString(file, StandardCharsets.UTF_8);</span>
+<span class="nc" id="L89">        } catch (IOException e) {</span>
+<span class="nc" id="L90">            throw new StorageException(file, &quot;Could not read data file &quot; + file + &quot;: &quot; + e.getMessage(), e);</span>
+<span class="fc" id="L91">        }</span>
+
+        try {
+<span class="fc" id="L94">            JsonObject root = GSON.fromJson(json, JsonObject.class);</span>
+<span class="pc bpc" id="L95" title="2 of 4 branches missed.">            if (root == null || !root.isJsonObject()) {</span>
+<span class="nc" id="L96">                throw new CorruptDataException(file, &quot;JSON root is not an object.&quot;);</span>
+            }
+<span class="fc" id="L98">            return deserialize(root);</span>
+<span class="fc" id="L99">        } catch (CorruptDataException e) {</span>
+<span class="fc" id="L100">            throw e;</span>
+<span class="fc" id="L101">        } catch (JsonParseException | DateTimeParseException | IllegalArgumentException e) {</span>
+<span class="fc" id="L102">            throw new CorruptDataException(file, &quot;Invalid or malformed JSON data: &quot; + e.getMessage(), e);</span>
+<span class="nc" id="L103">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L104">            throw new CorruptDataException(file, &quot;Unexpected error parsing data: &quot; + e.getMessage(), e);</span>
+        }
+    }
+
+    /**
+     * Persists application data to the backing file atomically.
+     *
+     * @param data the dataset to persist; must not be {@code null}
+     * @throws StorageException if the file cannot be written
+     */
+    @Override
+    public void save(CampusPlanData data) {
+<span class="fc" id="L116">        Objects.requireNonNull(data, &quot;data must not be null&quot;);</span>
+<span class="fc" id="L117">        String json = GSON.toJson(serialize(data));</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        if (pendingMigrationBackup) {</span>
+<span class="fc" id="L119">            createMigrationBackup();</span>
+        }
+<span class="fc" id="L121">        writeAtomically(json);</span>
+<span class="fc" id="L122">        pendingMigrationBackup = false;</span>
+<span class="fc" id="L123">    }</span>
+
+    /**
+     * Returns {@code true} if a P2-format (schemaVersion 1) file was loaded and
+     * has not yet been backed up and migrated on save.
+     */
+    public boolean isPendingMigrationBackup() {
+<span class="fc" id="L130">        return pendingMigrationBackup;</span>
+    }
+
+    /**
+     * Returns the backup path used before the first migrated P2-to-P3 save.
+     */
+    public Path getMigrationBackupPath() {
+<span class="fc" id="L137">        return file.resolveSibling(file.getFileName() + &quot;.p2.bak&quot;);</span>
+    }
+
+    private void createMigrationBackup() {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (!exists()) {</span>
+<span class="nc" id="L142">            return;</span>
+        }
+<span class="fc" id="L144">        Path backup = getMigrationBackupPath();</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (Files.isDirectory(backup)) {</span>
+<span class="fc" id="L146">            throw new StorageException(file,</span>
+                    &quot;Could not back up P2 data file before migration: backup path is a directory: &quot; + backup,
+                    null);
+        }
+        try {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">            if (!Files.exists(backup)) {</span>
+<span class="fc" id="L152">                Files.copy(file, backup);</span>
+            }
+<span class="nc" id="L154">        } catch (IOException e) {</span>
+<span class="nc" id="L155">            throw new StorageException(file, &quot;Could not back up P2 data file before migration: &quot; + e.getMessage(), e);</span>
+<span class="fc" id="L156">        }</span>
+<span class="fc" id="L157">    }</span>
+
+    /**
+     * Writes the given JSON string to a temporary file in the target directory and
+     * atomically replaces the destination file.
+     *
+     * @param json JSON payload to persist
+     */
+    private void writeAtomically(String json) {
+<span class="fc" id="L166">        Path parent = file.getParent();</span>
+        try {
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">            if (parent != null) {</span>
+<span class="fc" id="L169">                Files.createDirectories(parent);</span>
+            }
+<span class="nc" id="L171">        } catch (IOException e) {</span>
+<span class="nc" id="L172">            throw new StorageException(file, &quot;Could not create directory for &quot; + file + &quot;: &quot; + e.getMessage(), e);</span>
+<span class="fc" id="L173">        }</span>
+
+<span class="fc" id="L175">        Path tempFile = null;</span>
+        try {
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">            tempFile = Files.createTempFile(parent != null ? parent : Path.of(&quot;.&quot;), &quot;campusplan-&quot;, &quot;.tmp&quot;);</span>
+<span class="fc" id="L178">            Files.writeString(tempFile, json, StandardCharsets.UTF_8);</span>
+
+            try {
+<span class="fc" id="L181">                Files.move(tempFile, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);</span>
+<span class="nc" id="L182">            } catch (AtomicMoveNotSupportedException e) {</span>
+<span class="nc" id="L183">                Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);</span>
+<span class="fc" id="L184">            }</span>
+<span class="nc" id="L185">        } catch (IOException e) {</span>
+<span class="nc" id="L186">            throw new StorageException(file, &quot;Failed to atomically save file &quot; + file + &quot;: &quot; + e.getMessage(), e);</span>
+        } finally {
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">            if (tempFile != null) {</span>
+                try {
+<span class="fc" id="L190">                    Files.deleteIfExists(tempFile);</span>
+<span class="nc" id="L191">                } catch (IOException ignored) {</span>
+<span class="fc" id="L192">                }</span>
+            }
+        }
+<span class="fc" id="L195">    }</span>
+
+    // -------------------------------------------------------------------------
+    // Serialization
+    // -------------------------------------------------------------------------
+
+    private JsonObject serialize(CampusPlanData data) {
+<span class="fc" id="L202">        JsonObject root = new JsonObject();</span>
+<span class="fc" id="L203">        root.addProperty(&quot;schemaVersion&quot;, SCHEMA_VERSION);</span>
+<span class="fc" id="L204">        root.add(&quot;students&quot;, serializeStudents(data));</span>
+<span class="fc" id="L205">        root.add(&quot;rooms&quot;, serializeRooms(data));</span>
+<span class="fc" id="L206">        root.add(&quot;availability&quot;, serializeAvailability(data));</span>
+<span class="fc" id="L207">        root.add(&quot;events&quot;, serializeEvents(data));</span>
+<span class="fc" id="L208">        root.add(&quot;closures&quot;, serializeClosures(data));</span>
+<span class="fc" id="L209">        root.add(&quot;replanHistory&quot;, serializeReplanHistory(data));</span>
+<span class="fc" id="L210">        return root;</span>
+    }
+
+    private JsonArray serializeStudents(CampusPlanData data) {
+<span class="fc" id="L214">        JsonArray arr = new JsonArray();</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        for (Student s : data.getStudents().values()) {</span>
+<span class="fc" id="L216">            JsonObject o = new JsonObject();</span>
+<span class="fc" id="L217">            o.addProperty(&quot;id&quot;, s.getId());</span>
+<span class="fc" id="L218">            o.addProperty(&quot;name&quot;, s.getName());</span>
+<span class="fc" id="L219">            o.addProperty(&quot;email&quot;, s.getEmail());</span>
+<span class="fc" id="L220">            arr.add(o);</span>
+<span class="fc" id="L221">        }</span>
+<span class="fc" id="L222">        return arr;</span>
+    }
+
+    private JsonArray serializeRooms(CampusPlanData data) {
+<span class="fc" id="L226">        JsonArray arr = new JsonArray();</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        for (Room r : data.getRooms().values()) {</span>
+<span class="fc" id="L228">            JsonObject o = new JsonObject();</span>
+<span class="fc" id="L229">            o.addProperty(&quot;id&quot;, r.getId());</span>
+<span class="fc" id="L230">            o.addProperty(&quot;name&quot;, r.getName());</span>
+<span class="fc" id="L231">            o.addProperty(&quot;capacity&quot;, r.getCapacity());</span>
+<span class="fc" id="L232">            JsonArray features = new JsonArray();</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">            for (RoomFeature f : r.getFeatures()) {</span>
+<span class="fc" id="L234">                features.add(f.name());</span>
+<span class="fc" id="L235">            }</span>
+<span class="fc" id="L236">            o.add(&quot;features&quot;, features);</span>
+<span class="fc" id="L237">            arr.add(o);</span>
+<span class="fc" id="L238">        }</span>
+<span class="fc" id="L239">        return arr;</span>
+    }
+
+    private JsonArray serializeAvailability(CampusPlanData data) {
+<span class="fc" id="L243">        JsonArray arr = new JsonArray();</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (StudentAvailability sa : data.getAvailability().values()) {</span>
+<span class="fc" id="L245">            JsonObject o = new JsonObject();</span>
+<span class="fc" id="L246">            o.addProperty(&quot;studentId&quot;, sa.getStudentId());</span>
+<span class="fc" id="L247">            JsonArray intervals = new JsonArray();</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">            for (TimeInterval ti : sa.getIntervals()) {</span>
+<span class="fc" id="L249">                JsonObject iv = new JsonObject();</span>
+<span class="fc" id="L250">                iv.addProperty(&quot;date&quot;, ti.getDate().toString());</span>
+<span class="fc" id="L251">                iv.addProperty(&quot;start&quot;, ti.getStart().toString());</span>
+<span class="fc" id="L252">                iv.addProperty(&quot;end&quot;, ti.getEnd().toString());</span>
+<span class="fc" id="L253">                intervals.add(iv);</span>
+<span class="fc" id="L254">            }</span>
+<span class="fc" id="L255">            o.add(&quot;intervals&quot;, intervals);</span>
+<span class="fc" id="L256">            arr.add(o);</span>
+<span class="fc" id="L257">        }</span>
+<span class="fc" id="L258">        return arr;</span>
+    }
+
+    private JsonArray serializeEvents(CampusPlanData data) {
+<span class="fc" id="L262">        JsonArray arr = new JsonArray();</span>
+        // Uses reflection/generic access to Event map to remain resilient
+        // across unmerged branch states
+<span class="fc" id="L265">        Map&lt;?, ?&gt; eventMap = data.getEvents();</span>
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        if (eventMap != null) {</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">            for (Object obj : eventMap.values()) {</span>
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">                if (obj == null)</span>
+<span class="nc" id="L269">                    continue;</span>
+                try {
+<span class="fc" id="L271">                    JsonObject o = new JsonObject();</span>
+<span class="fc" id="L272">                    o.addProperty(&quot;id&quot;, (String) obj.getClass().getMethod(&quot;getId&quot;).invoke(obj));</span>
+<span class="fc" id="L273">                    o.addProperty(&quot;title&quot;, (String) obj.getClass().getMethod(&quot;getTitle&quot;).invoke(obj));</span>
+
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L276">                    List&lt;String&gt; inviteeIds = (List&lt;String&gt;) obj.getClass().getMethod(&quot;getInviteeIds&quot;).invoke(obj);</span>
+<span class="fc" id="L277">                    JsonArray invitees = new JsonArray();</span>
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">                    if (inviteeIds != null) {</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">                        for (String id : inviteeIds)</span>
+<span class="fc" id="L280">                            invitees.add(id);</span>
+                    }
+<span class="fc" id="L282">                    o.add(&quot;inviteeIds&quot;, invitees);</span>
+
+<span class="fc" id="L284">                    Object ws = obj.getClass().getMethod(&quot;getWindowStart&quot;).invoke(obj);</span>
+<span class="fc" id="L285">                    Object we = obj.getClass().getMethod(&quot;getWindowEnd&quot;).invoke(obj);</span>
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">                    if (ws != null)</span>
+<span class="fc" id="L287">                        o.addProperty(&quot;windowStart&quot;, ws.toString());</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">                    if (we != null)</span>
+<span class="fc" id="L289">                        o.addProperty(&quot;windowEnd&quot;, we.toString());</span>
+
+<span class="fc" id="L291">                    o.addProperty(&quot;durationMinutes&quot;,</span>
+<span class="fc" id="L292">                            (Integer) obj.getClass().getMethod(&quot;getDurationMinutes&quot;).invoke(obj));</span>
+
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L295">                    Set&lt;RoomFeature&gt; rf = (Set&lt;RoomFeature&gt;) obj.getClass().getMethod(&quot;getRequiredFeatures&quot;)</span>
+<span class="fc" id="L296">                            .invoke(obj);</span>
+<span class="fc" id="L297">                    JsonArray requiredFeatures = new JsonArray();</span>
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">                    if (rf != null) {</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">                        for (RoomFeature f : rf)</span>
+<span class="fc" id="L300">                            requiredFeatures.add(f.name());</span>
+                    }
+<span class="fc" id="L302">                    o.add(&quot;requiredFeatures&quot;, requiredFeatures);</span>
+
+<span class="fc" id="L304">                    o.addProperty(&quot;minAttendance&quot;, (Integer) obj.getClass().getMethod(&quot;getMinAttendance&quot;).invoke(obj));</span>
+<span class="fc" id="L305">                    Object st = obj.getClass().getMethod(&quot;getStatus&quot;).invoke(obj);</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">                    if (st != null)</span>
+<span class="fc" id="L307">                        o.addProperty(&quot;status&quot;, st.toString());</span>
+
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L310">                    Map&lt;String, String&gt; responses = (Map&lt;String, String&gt;) obj.getClass().getMethod(&quot;getResponses&quot;)</span>
+<span class="fc" id="L311">                            .invoke(obj);</span>
+<span class="fc" id="L312">                    JsonObject respObj = new JsonObject();</span>
+<span class="pc bpc" id="L313" title="1 of 2 branches missed.">                    if (responses != null) {</span>
+<span class="fc bfc" id="L314" title="All 2 branches covered.">                        for (Map.Entry&lt;String, String&gt; entry : responses.entrySet()) {</span>
+<span class="fc" id="L315">                            respObj.addProperty(entry.getKey(), entry.getValue());</span>
+<span class="fc" id="L316">                        }</span>
+                    }
+<span class="fc" id="L318">                    o.add(&quot;responses&quot;, respObj);</span>
+
+<span class="fc" id="L320">                    String roomId = (String) obj.getClass().getMethod(&quot;getRoomId&quot;).invoke(obj);</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">                    if (roomId != null)</span>
+<span class="fc" id="L322">                        o.addProperty(&quot;roomId&quot;, roomId);</span>
+
+<span class="fc" id="L324">                    Object slot = obj.getClass().getMethod(&quot;getSlot&quot;).invoke(obj);</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">                    if (slot instanceof TimeInterval ti) {</span>
+<span class="fc" id="L326">                        JsonObject slotObj = new JsonObject();</span>
+<span class="fc" id="L327">                        slotObj.addProperty(&quot;date&quot;, ti.getDate().toString());</span>
+<span class="fc" id="L328">                        slotObj.addProperty(&quot;start&quot;, ti.getStart().toString());</span>
+<span class="fc" id="L329">                        slotObj.addProperty(&quot;end&quot;, ti.getEnd().toString());</span>
+<span class="fc" id="L330">                        o.add(&quot;slot&quot;, slotObj);</span>
+                    }
+
+<span class="fc" id="L333">                    arr.add(o);</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">                    if (obj instanceof Event event) {</span>
+<span class="fc" id="L335">                        o.add(&quot;reschedulingHistory&quot;, serializeReschedulingHistory(event));</span>
+                    }
+<span class="nc" id="L337">                } catch (ReflectiveOperationException ignored) {</span>
+<span class="fc" id="L338">                }</span>
+<span class="fc" id="L339">            }</span>
+        }
+<span class="fc" id="L341">        return arr;</span>
+    }
+
+    private JsonArray serializeReschedulingHistory(Event event) {
+<span class="fc" id="L345">        JsonArray history = new JsonArray();</span>
+<span class="fc bfc" id="L346" title="All 2 branches covered.">        for (ReschedulingRecord plan : event.getReschedulingHistory()) {</span>
+<span class="fc" id="L347">            JsonObject entry = new JsonObject();</span>
+<span class="fc" id="L348">            entry.addProperty(&quot;roomId&quot;, plan.roomId());</span>
+<span class="fc" id="L349">            JsonObject slot = new JsonObject();</span>
+<span class="fc" id="L350">            slot.addProperty(&quot;date&quot;, plan.slot().getDate().toString());</span>
+<span class="fc" id="L351">            slot.addProperty(&quot;start&quot;, plan.slot().getStart().toString());</span>
+<span class="fc" id="L352">            slot.addProperty(&quot;end&quot;, plan.slot().getEnd().toString());</span>
+<span class="fc" id="L353">            entry.add(&quot;slot&quot;, slot);</span>
+<span class="fc" id="L354">            JsonObject responses = new JsonObject();</span>
+<span class="fc" id="L355">            plan.responses().forEach(responses::addProperty);</span>
+<span class="fc" id="L356">            entry.add(&quot;responses&quot;, responses);</span>
+<span class="fc" id="L357">            history.add(entry);</span>
+<span class="fc" id="L358">        }</span>
+<span class="fc" id="L359">        return history;</span>
+    }
+
+    private JsonArray serializeClosures(CampusPlanData data) {
+<span class="fc" id="L363">        JsonArray arr = new JsonArray();</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">        for (RoomClosure closure : data.getClosures().values()) {</span>
+<span class="fc" id="L365">            JsonObject o = new JsonObject();</span>
+<span class="fc" id="L366">            o.addProperty(&quot;id&quot;, closure.getId());</span>
+<span class="fc" id="L367">            o.addProperty(&quot;roomId&quot;, closure.getRoomId());</span>
+<span class="fc" id="L368">            TimeInterval ti = closure.getInterval();</span>
+<span class="fc" id="L369">            JsonObject iv = new JsonObject();</span>
+<span class="fc" id="L370">            iv.addProperty(&quot;date&quot;, ti.getDate().toString());</span>
+<span class="fc" id="L371">            iv.addProperty(&quot;start&quot;, ti.getStart().toString());</span>
+<span class="fc" id="L372">            iv.addProperty(&quot;end&quot;, ti.getEnd().toString());</span>
+<span class="fc" id="L373">            o.add(&quot;interval&quot;, iv);</span>
+<span class="fc" id="L374">            arr.add(o);</span>
+<span class="fc" id="L375">        }</span>
+<span class="fc" id="L376">        return arr;</span>
+    }
+
+    private JsonArray serializeReplanHistory(CampusPlanData data) {
+<span class="fc" id="L380">        JsonArray arr = new JsonArray();</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        for (Map.Entry&lt;String, ReplanHistory&gt; entry : data.getReplanHistory().entrySet()) {</span>
+<span class="fc" id="L382">            ReplanHistory rh = entry.getValue();</span>
+<span class="fc" id="L383">            JsonObject o = new JsonObject();</span>
+<span class="fc" id="L384">            o.addProperty(&quot;eventId&quot;, entry.getKey());</span>
+<span class="fc" id="L385">            o.addProperty(&quot;oldRoomId&quot;, rh.getOldRoomId());</span>
+<span class="fc" id="L386">            TimeInterval ti = rh.getOldSlot();</span>
+<span class="fc" id="L387">            JsonObject slot = new JsonObject();</span>
+<span class="fc" id="L388">            slot.addProperty(&quot;date&quot;, ti.getDate().toString());</span>
+<span class="fc" id="L389">            slot.addProperty(&quot;start&quot;, ti.getStart().toString());</span>
+<span class="fc" id="L390">            slot.addProperty(&quot;end&quot;, ti.getEnd().toString());</span>
+<span class="fc" id="L391">            o.add(&quot;oldSlot&quot;, slot);</span>
+<span class="fc" id="L392">            JsonObject resp = new JsonObject();</span>
+<span class="fc" id="L393">            rh.getOldResponses().forEach(resp::addProperty);</span>
+<span class="fc" id="L394">            o.add(&quot;oldResponses&quot;, resp);</span>
+<span class="fc" id="L395">            arr.add(o);</span>
+<span class="fc" id="L396">        }</span>
+<span class="fc" id="L397">        return arr;</span>
+    }
+
+    // -------------------------------------------------------------------------
+    // Deserialization
+    // -------------------------------------------------------------------------
+
+    private CampusPlanData deserialize(JsonObject root) {
+<span class="pc bpc" id="L405" title="1 of 4 branches missed.">        if (!root.has(&quot;schemaVersion&quot;) || root.get(&quot;schemaVersion&quot;).isJsonNull()) {</span>
+<span class="fc" id="L406">            throw new CorruptDataException(file, &quot;Missing schemaVersion.&quot;);</span>
+        }
+<span class="fc" id="L408">        int version = integer(root, &quot;schemaVersion&quot;);</span>
+<span class="fc bfc" id="L409" title="All 4 branches covered.">        if (version != P2_SCHEMA_VERSION &amp;&amp; version != SCHEMA_VERSION) {</span>
+<span class="fc" id="L410">            throw new CorruptDataException(file, &quot;Unsupported schemaVersion: &quot; + version</span>
+                    + &quot;; expected &quot; + P2_SCHEMA_VERSION + &quot; or &quot; + SCHEMA_VERSION);
+        }
+
+<span class="fc" id="L414">        CampusPlanData data = new CampusPlanData();</span>
+<span class="fc" id="L415">        deserializeStudents(array(root, &quot;students&quot;), data);</span>
+<span class="fc" id="L416">        deserializeRooms(array(root, &quot;rooms&quot;), data);</span>
+<span class="fc" id="L417">        deserializeAvailability(array(root, &quot;availability&quot;), data);</span>
+<span class="fc" id="L418">        deserializeEvents(array(root, &quot;events&quot;), data);</span>
+<span class="pc bpc" id="L419" title="1 of 4 branches missed.">        if (root.has(&quot;closures&quot;) &amp;&amp; !root.get(&quot;closures&quot;).isJsonNull()) {</span>
+<span class="fc" id="L420">            deserializeClosures(array(root, &quot;closures&quot;), data);</span>
+        }
+<span class="pc bpc" id="L422" title="1 of 4 branches missed.">        if (root.has(&quot;replanHistory&quot;) &amp;&amp; !root.get(&quot;replanHistory&quot;).isJsonNull()) {</span>
+<span class="fc" id="L423">            deserializeReplanHistory(array(root, &quot;replanHistory&quot;), data);</span>
+        }
+<span class="fc bfc" id="L425" title="All 2 branches covered.">        pendingMigrationBackup = (version == P2_SCHEMA_VERSION);</span>
+<span class="fc" id="L426">        return data;</span>
+    }
+
+    private void deserializeStudents(JsonArray rows, CampusPlanData data) {
+<span class="fc" id="L430">        Set&lt;String&gt; emails = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L432">            JsonObject o = object(row, &quot;student&quot;);</span>
+<span class="fc" id="L433">            Student student = new Student(id(o), text(o, &quot;name&quot;), text(o, &quot;email&quot;));</span>
+<span class="fc bfc" id="L434" title="All 2 branches covered.">            if (data.getStudents().containsKey(student.getId())) {</span>
+<span class="fc" id="L435">                throw new CorruptDataException(file, &quot;Duplicate student ID: &quot; + student.getId());</span>
+            }
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">            if (!emails.add(student.emailKey())) {</span>
+<span class="nc" id="L438">                throw new CorruptDataException(file, &quot;Duplicate student email: &quot; + student.getEmail());</span>
+            }
+<span class="fc" id="L440">            data.getStudents().put(student.getId(), student);</span>
+<span class="fc" id="L441">        }</span>
+<span class="fc" id="L442">    }</span>
+
+    private void deserializeRooms(JsonArray rows, CampusPlanData data) {
+<span class="fc" id="L445">        Set&lt;String&gt; names = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L447">            JsonObject o = object(row, &quot;room&quot;);</span>
+<span class="fc" id="L448">            Room room = new Room(id(o), text(o, &quot;name&quot;), integer(o, &quot;capacity&quot;), features(o));</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">            if (data.getRooms().containsKey(room.getId())) {</span>
+<span class="nc" id="L450">                throw new CorruptDataException(file, &quot;Duplicate room ID: &quot; + room.getId());</span>
+            }
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">            if (!names.add(room.nameKey())) {</span>
+<span class="nc" id="L453">                throw new CorruptDataException(file, &quot;Duplicate room name: &quot; + room.getName());</span>
+            }
+<span class="fc" id="L455">            data.getRooms().put(room.getId(), room);</span>
+<span class="fc" id="L456">        }</span>
+<span class="fc" id="L457">    }</span>
+
+    private void deserializeAvailability(JsonArray rows, CampusPlanData data) {
+<span class="fc bfc" id="L460" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L461">            JsonObject o = object(row, &quot;availability&quot;);</span>
+<span class="fc" id="L462">            String studentId = Validation.requireText(text(o, &quot;studentId&quot;), 1, 100, &quot;studentId&quot;);</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">            if (!data.getStudents().containsKey(studentId)) {</span>
+<span class="nc" id="L464">                throw new CorruptDataException(file, &quot;Unknown student in availability: &quot; + studentId);</span>
+            }
+<span class="pc bpc" id="L466" title="1 of 2 branches missed.">            if (data.getAvailability().containsKey(studentId)) {</span>
+<span class="nc" id="L467">                throw new CorruptDataException(file, &quot;Duplicate availability for student: &quot; + studentId);</span>
+            }
+<span class="fc" id="L469">            StudentAvailability sa = new StudentAvailability(studentId);</span>
+<span class="fc bfc" id="L470" title="All 2 branches covered.">            for (JsonElement item : array(o, &quot;intervals&quot;)) {</span>
+<span class="fc" id="L471">                JsonObject iv = object(item, &quot;interval&quot;);</span>
+<span class="fc" id="L472">                LocalDate date = LocalDate.parse(text(iv, &quot;date&quot;));</span>
+<span class="fc" id="L473">                LocalTime start = LocalTime.parse(text(iv, &quot;start&quot;));</span>
+<span class="fc" id="L474">                LocalTime end = LocalTime.parse(text(iv, &quot;end&quot;));</span>
+<span class="fc" id="L475">                Validation.onHalfHour(start);</span>
+<span class="fc" id="L476">                Validation.onHalfHour(end);</span>
+<span class="fc" id="L477">                Validation.require(start.isBefore(end), &quot;interval&quot;, &quot;Start must precede end.&quot;);</span>
+<span class="pc bpc" id="L478" title="2 of 4 branches missed.">                Validation.require(!start.isBefore(Room.OPEN) &amp;&amp; !end.isAfter(Room.CLOSE),</span>
+                        &quot;interval&quot;, &quot;Availability must be within 08:00-22:00.&quot;);
+<span class="fc" id="L480">                sa.add(new TimeInterval(date, start, end));</span>
+<span class="fc" id="L481">            }</span>
+<span class="fc" id="L482">            data.getAvailability().put(studentId, sa);</span>
+<span class="fc" id="L483">        }</span>
+<span class="fc" id="L484">    }</span>
+
+    private void deserializeEvents(JsonArray rows, CampusPlanData data) {
+<span class="fc bfc" id="L487" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L488">            JsonObject o = object(row, &quot;event&quot;);</span>
+<span class="fc" id="L489">            String eventId = id(o);</span>
+
+<span class="fc" id="L491">            List&lt;String&gt; invitees = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">            for (JsonElement value : array(o, &quot;inviteeIds&quot;)) {</span>
+<span class="fc" id="L493">                invitees.add(string(value, &quot;inviteeId&quot;));</span>
+<span class="fc" id="L494">            }</span>
+
+<span class="fc" id="L496">            Event event = new Event(eventId, new EventDraftRequest(</span>
+<span class="fc" id="L497">                    text(o, &quot;title&quot;),</span>
+                    invitees,
+<span class="fc" id="L499">                    LocalDate.parse(text(o, &quot;windowStart&quot;)),</span>
+<span class="fc" id="L500">                    LocalDate.parse(text(o, &quot;windowEnd&quot;)),</span>
+<span class="fc" id="L501">                    integer(o, &quot;durationMinutes&quot;),</span>
+<span class="fc" id="L502">                    features(o),</span>
+<span class="fc" id="L503">                    integer(o, &quot;minAttendance&quot;)));</span>
+
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">            EventStatus status = o.has(&quot;status&quot;)</span>
+<span class="fc" id="L506">                    ? EventStatus.valueOf(text(o, &quot;status&quot;))</span>
+<span class="pc" id="L507">                    : EventStatus.DRAFT;</span>
+
+<span class="fc bfc" id="L509" title="All 2 branches covered.">            if (status == EventStatus.SCHEDULED) {</span>
+<span class="fc" id="L510">                JsonObject slot = object(required(o, &quot;slot&quot;), &quot;slot&quot;);</span>
+<span class="fc" id="L511">                String roomId = text(o, &quot;roomId&quot;);</span>
+<span class="fc" id="L512">                Validation.require(data.getRooms().containsKey(roomId),</span>
+                        &quot;roomId&quot;, &quot;Unknown scheduled room.&quot;);
+
+<span class="fc" id="L515">                event.schedule(roomId, new TimeInterval(</span>
+<span class="fc" id="L516">                        LocalDate.parse(text(slot, &quot;date&quot;)),</span>
+<span class="fc" id="L517">                        LocalTime.parse(text(slot, &quot;start&quot;)),</span>
+<span class="fc" id="L518">                        LocalTime.parse(text(slot, &quot;end&quot;))));</span>
+<span class="fc bfc" id="L519" title="All 2 branches covered.">            } else if (status == EventStatus.CANCELLED) {</span>
+<span class="fc" id="L520">                event.cancel();</span>
+            }
+
+<span class="fc bfc" id="L523" title="All 2 branches covered.">            if (o.has(&quot;responses&quot;)) {</span>
+<span class="fc bfc" id="L524" title="All 2 branches covered.">                for (var entry : object(o.get(&quot;responses&quot;), &quot;responses&quot;).entrySet()) {</span>
+<span class="fc" id="L525">                    String response = string(entry.getValue(), &quot;response&quot;);</span>
+<span class="fc" id="L526">                    Validation.require(</span>
+<span class="pc bpc" id="L527" title="1 of 2 branches missed.">                            invitees.contains(entry.getKey())</span>
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">                                    &amp;&amp; Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(response),</span>
+                            &quot;responses&quot;, &quot;Unknown invitee or invalid response.&quot;);
+<span class="fc" id="L530">                    event.getResponses().put(entry.getKey(), response);</span>
+<span class="fc" id="L531">                }</span>
+            }
+<span class="fc bfc" id="L533" title="All 2 branches covered.">            if (o.has(&quot;reschedulingHistory&quot;)) {</span>
+<span class="fc" id="L534">                event = Event.withReschedulingHistory(event,</span>
+<span class="fc" id="L535">                        deserializeReschedulingHistory(array(o, &quot;reschedulingHistory&quot;), invitees, data));</span>
+            }
+
+<span class="pc bpc" id="L538" title="1 of 2 branches missed.">            Validation.require(data.getEvents().putIfAbsent(eventId, event) == null,</span>
+                    &quot;id&quot;, &quot;Duplicate event ID.&quot;);
+<span class="fc" id="L540">        }</span>
+<span class="fc" id="L541">    }</span>
+
+    private List&lt;ReschedulingRecord&gt; deserializeReschedulingHistory(
+            JsonArray history, List&lt;String&gt; invitees, CampusPlanData data) {
+<span class="fc" id="L545">        List&lt;ReschedulingRecord&gt; plans = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L546" title="All 2 branches covered.">        for (JsonElement row : history) {</span>
+<span class="fc" id="L547">            JsonObject entry = object(row, &quot;reschedulingHistory&quot;);</span>
+<span class="fc" id="L548">            String roomId = text(entry, &quot;roomId&quot;);</span>
+<span class="fc" id="L549">            Validation.require(data.getRooms().containsKey(roomId), &quot;roomId&quot;, &quot;Unknown historical room.&quot;);</span>
+<span class="fc" id="L550">            JsonObject slot = object(required(entry, &quot;slot&quot;), &quot;slot&quot;);</span>
+<span class="fc" id="L551">            TimeInterval interval = new TimeInterval(</span>
+<span class="fc" id="L552">                    LocalDate.parse(text(slot, &quot;date&quot;)),</span>
+<span class="fc" id="L553">                    LocalTime.parse(text(slot, &quot;start&quot;)),</span>
+<span class="fc" id="L554">                    LocalTime.parse(text(slot, &quot;end&quot;)));</span>
+<span class="fc" id="L555">            Map&lt;String, String&gt; responses = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L556" title="All 2 branches covered.">            for (var response : object(required(entry, &quot;responses&quot;), &quot;responses&quot;).entrySet()) {</span>
+<span class="fc" id="L557">                String value = string(response.getValue(), &quot;response&quot;);</span>
+<span class="pc bpc" id="L558" title="1 of 2 branches missed.">                Validation.require(invitees.contains(response.getKey())</span>
+<span class="pc bpc" id="L559" title="1 of 2 branches missed.">                        &amp;&amp; Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),</span>
+                        &quot;responses&quot;, &quot;Unknown invitee or invalid historical response.&quot;);
+<span class="fc" id="L561">                responses.put(response.getKey(), value);</span>
+<span class="fc" id="L562">            }</span>
+<span class="fc" id="L563">            plans.add(new ReschedulingRecord(roomId, interval, responses));</span>
+<span class="fc" id="L564">        }</span>
+<span class="fc" id="L565">        return plans;</span>
+    }
+
+    private void deserializeClosures(JsonArray rows, CampusPlanData data) {
+<span class="fc bfc" id="L569" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L570">            JsonObject o = object(row, &quot;closure&quot;);</span>
+<span class="fc" id="L571">            String closureId = id(o);</span>
+<span class="fc" id="L572">            String roomId = text(o, &quot;roomId&quot;);</span>
+<span class="fc bfc" id="L573" title="All 2 branches covered.">            if (!data.getRooms().containsKey(roomId)) {</span>
+<span class="fc" id="L574">                throw new CorruptDataException(file, &quot;Unknown room in closure: &quot; + roomId);</span>
+            }
+<span class="fc" id="L576">            JsonObject iv = object(required(o, &quot;interval&quot;), &quot;interval&quot;);</span>
+<span class="fc" id="L577">            LocalDate date = LocalDate.parse(text(iv, &quot;date&quot;));</span>
+<span class="fc" id="L578">            LocalTime start = LocalTime.parse(text(iv, &quot;start&quot;));</span>
+<span class="fc" id="L579">            LocalTime end = LocalTime.parse(text(iv, &quot;end&quot;));</span>
+<span class="fc" id="L580">            Validation.onHalfHour(start);</span>
+<span class="fc" id="L581">            Validation.onHalfHour(end);</span>
+<span class="fc" id="L582">            Validation.require(start.isBefore(end), &quot;interval&quot;, &quot;Start must precede end.&quot;);</span>
+<span class="pc bpc" id="L583" title="2 of 4 branches missed.">            Validation.require(!start.isBefore(Room.OPEN) &amp;&amp; !end.isAfter(Room.CLOSE),</span>
+                    &quot;interval&quot;, &quot;Closure must be within 08:00-22:00.&quot;);
+<span class="fc" id="L585">            RoomClosure closure = new RoomClosure(closureId, roomId, new TimeInterval(date, start, end));</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">            if (data.getClosures().putIfAbsent(closureId, closure) != null) {</span>
+<span class="nc" id="L587">                throw new CorruptDataException(file, &quot;Duplicate closure ID: &quot; + closureId);</span>
+            }
+<span class="fc" id="L589">        }</span>
+<span class="fc" id="L590">    }</span>
+
+    private void deserializeReplanHistory(JsonArray rows, CampusPlanData data) {
+<span class="fc bfc" id="L593" title="All 2 branches covered.">        for (JsonElement row : rows) {</span>
+<span class="fc" id="L594">            JsonObject o = object(row, &quot;replanHistory&quot;);</span>
+<span class="fc" id="L595">            String eventId = text(o, &quot;eventId&quot;);</span>
+<span class="pc bpc" id="L596" title="1 of 2 branches missed.">            if (!data.getEvents().containsKey(eventId)) {</span>
+<span class="nc" id="L597">                throw new CorruptDataException(file, &quot;Unknown event in replanHistory: &quot; + eventId);</span>
+            }
+<span class="fc" id="L599">            String oldRoomId = text(o, &quot;oldRoomId&quot;);</span>
+<span class="pc bpc" id="L600" title="1 of 2 branches missed.">            if (!data.getRooms().containsKey(oldRoomId)) {</span>
+<span class="nc" id="L601">                throw new CorruptDataException(file, &quot;Unknown room in replanHistory: &quot; + oldRoomId);</span>
+            }
+<span class="fc" id="L603">            JsonObject slot = object(required(o, &quot;oldSlot&quot;), &quot;oldSlot&quot;);</span>
+<span class="fc" id="L604">            TimeInterval oldSlot = new TimeInterval(</span>
+<span class="fc" id="L605">                    LocalDate.parse(text(slot, &quot;date&quot;)),</span>
+<span class="fc" id="L606">                    LocalTime.parse(text(slot, &quot;start&quot;)),</span>
+<span class="fc" id="L607">                    LocalTime.parse(text(slot, &quot;end&quot;)));</span>
+<span class="fc" id="L608">            Map&lt;String, String&gt; oldResponses = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L609" title="All 2 branches covered.">            for (var entry : object(required(o, &quot;oldResponses&quot;), &quot;oldResponses&quot;).entrySet()) {</span>
+<span class="fc" id="L610">                String value = string(entry.getValue(), &quot;response&quot;);</span>
+<span class="fc" id="L611">                Validation.require(Set.of(Event.PENDING, Event.ACCEPTED, Event.DECLINED).contains(value),</span>
+                        &quot;oldResponses&quot;, &quot;Invalid response in replanHistory.&quot;);
+<span class="fc" id="L613">                oldResponses.put(entry.getKey(), value);</span>
+<span class="fc" id="L614">            }</span>
+<span class="fc" id="L615">            data.getReplanHistory().put(eventId, new ReplanHistory(oldRoomId, oldSlot, oldResponses));</span>
+<span class="fc" id="L616">        }</span>
+<span class="fc" id="L617">    }</span>
+
+    // -------------------------------------------------------------------------
+    // Helper parsers
+    // -------------------------------------------------------------------------
+
+    private static String id(JsonObject o) {
+<span class="fc" id="L624">        return Validation.requireText(text(o, &quot;id&quot;), 1, 100, &quot;id&quot;);</span>
+    }
+
+    private static Set&lt;RoomFeature&gt; features(JsonObject o) {
+<span class="fc" id="L628">        Set&lt;RoomFeature&gt; result = EnumSet.noneOf(RoomFeature.class);</span>
+<span class="fc bfc" id="L629" title="All 2 branches covered.">        JsonArray array = o.has(&quot;requiredFeatures&quot;) ? o.getAsJsonArray(&quot;requiredFeatures&quot;)</span>
+<span class="pc bpc" id="L630" title="1 of 2 branches missed.">                : (o.has(&quot;features&quot;) ? o.getAsJsonArray(&quot;features&quot;) : new JsonArray());</span>
+<span class="fc bfc" id="L631" title="All 2 branches covered.">        for (JsonElement v : array) {</span>
+<span class="fc" id="L632">            RoomFeature feature = RoomFeature.valueOf(v.getAsString());</span>
+<span class="pc bpc" id="L633" title="1 of 2 branches missed.">            if (!result.add(feature)) {</span>
+<span class="nc" id="L634">                throw new IllegalArgumentException(&quot;Duplicate room feature: &quot; + feature);</span>
+            }
+<span class="fc" id="L636">        }</span>
+<span class="fc" id="L637">        return result;</span>
+    }
+
+    private static JsonElement required(JsonObject o, String field) {
+<span class="fc" id="L641">        JsonElement value = o.get(field);</span>
+<span class="pc bpc" id="L642" title="2 of 4 branches missed.">        if (value == null || value.isJsonNull()) {</span>
+<span class="nc" id="L643">            throw new IllegalArgumentException(&quot;Field '&quot; + field + &quot;' is required.&quot;);</span>
+        }
+<span class="fc" id="L645">        return value;</span>
+    }
+
+    private static String text(JsonObject o, String field) {
+<span class="fc" id="L649">        return string(required(o, field), field);</span>
+    }
+
+    private static String string(JsonElement value, String field) {
+<span class="pc bpc" id="L653" title="2 of 4 branches missed.">        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {</span>
+<span class="nc" id="L654">            throw new IllegalArgumentException(&quot;Field '&quot; + field + &quot;' must be a string.&quot;);</span>
+        }
+<span class="fc" id="L656">        return value.getAsString();</span>
+    }
+
+    private static int integer(JsonObject o, String field) {
+<span class="fc" id="L660">        JsonElement value = required(o, field);</span>
+<span class="pc bpc" id="L661" title="2 of 4 branches missed.">        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {</span>
+<span class="nc" id="L662">            throw new IllegalArgumentException(&quot;Field '&quot; + field + &quot;' must be an integer.&quot;);</span>
+        }
+<span class="fc" id="L664">        return value.getAsBigDecimal().intValueExact();</span>
+    }
+
+    private static JsonArray array(JsonObject o, String field) {
+<span class="fc" id="L668">        JsonElement value = required(o, field);</span>
+<span class="pc bpc" id="L669" title="1 of 2 branches missed.">        if (!value.isJsonArray()) {</span>
+<span class="nc" id="L670">            throw new IllegalArgumentException(&quot;Field '&quot; + field + &quot;' must be an array.&quot;);</span>
+        }
+<span class="fc" id="L672">        return value.getAsJsonArray();</span>
+    }
+
+    private static JsonObject object(JsonElement value, String field) {
+<span class="pc bpc" id="L676" title="1 of 2 branches missed.">        if (!value.isJsonObject()) {</span>
+<span class="nc" id="L677">            throw new IllegalArgumentException(&quot;Field '&quot; + field + &quot;' must be an object.&quot;);</span>
+        }
+<span class="fc" id="L679">        return value.getAsJsonObject();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

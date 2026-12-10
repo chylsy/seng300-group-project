@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AvailabilityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">AvailabilityService.java</span></div><h1>AvailabilityService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import java.util.Objects;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.StudentAvailability;
+import campusplan.domain.TimeInterval;
+import campusplan.error.NotFoundException;
+
+public class AvailabilityService {
+
+    private final CampusPlanData data;
+
+<span class="fc" id="L14">    public AvailabilityService(CampusPlanData data) {</span>
+<span class="fc" id="L15">        this.data = Objects.requireNonNull(data, &quot;Data cannot be null.&quot;);</span>
+<span class="fc" id="L16">    }</span>
+
+    /**
+     * Add an availability interval for a student
+     * @param studentId - Student's Identification Number (ID)
+     * @param interval  - Interval to add
+     */
+    public void addAvailability(String studentId, TimeInterval interval) {
+
+<span class="fc" id="L25">        StudentAvailability availability = getAvailability(studentId);</span>
+<span class="fc" id="L26">        availability.add(interval);</span>
+<span class="fc" id="L27">    }</span>
+
+    /**
+     * Remove an availability interval for a student
+     * @param studentId - Student Identification Number (ID)
+     * @param interval  - Interval to remove
+     */
+    public void removeAvailability(String studentId, TimeInterval interval) {
+
+<span class="nc" id="L36">        StudentAvailability availability = getAvailability(studentId);</span>
+<span class="nc" id="L37">        availability.remove(interval);</span>
+<span class="nc" id="L38">    }</span>
+
+    /**
+     * Retrieves a student's availability
+     * @param studentId - Student's Identification Number (ID)
+     * @return          - Student's availability
+     */
+    public StudentAvailability getAvailability(String studentId) {
+
+<span class="fc" id="L47">        StudentAvailability availability = data.getStudentAvailability(studentId);</span>
+
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (availability == null) {</span>
+<span class="nc" id="L50">            throw new NotFoundException(&quot;Availability&quot;, studentId);</span>
+        }
+
+<span class="fc" id="L53">        return availability;</span>
+    }    
+    
+    /**
+     * Checks whether a student is available for the requested interval
+     * @param studentId - Student's Identification Number (ID)
+     * @param interval  - Interval to check
+     * @return          - True or False
+     */
+    public boolean isAvailable(String studentId, TimeInterval interval) {
+
+<span class="fc" id="L64">        StudentAvailability availability = getAvailability(studentId);</span>
+<span class="fc" id="L65">        return availability.covers(interval);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

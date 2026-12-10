@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">StorageService.java</span></div><h1>StorageService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Validation;
+import campusplan.persistence.DataStore;
+
+import java.nio.file.Path;
+import java.util.Objects;
+
+/**
+ * Application service coordinating persistence and startup data loading (FR-03).
+ * &lt;p&gt;
+ * According to P1 design:
+ * &lt;ul&gt;
+ *   &lt;li&gt;On startup ({@link #startApp()}):
+ *       &lt;ul&gt;
+ *         &lt;li&gt;If saved persistent data exists in {@link DataStore}, loads and returns it.&lt;/li&gt;
+ *         &lt;li&gt;If no persistent data exists (missing file), starts with an empty dataset so
+ *             that initial seed data can be loaded via {@link #loadSeed(Path)}.&lt;/li&gt;
+ *       &lt;/ul&gt;
+ *   &lt;/li&gt;
+ *   &lt;li&gt;{@link #save()}: Persists the current in-memory dataset to the backing {@link DataStore}.&lt;/li&gt;
+ *   &lt;li&gt;{@link #loadSeed(Path)}: Populates an empty application dataset from a seed JSON file.&lt;/li&gt;
+ * &lt;/ul&gt;
+ * &lt;/p&gt;
+ */
+public class StorageService {
+
+    private final DataStore store;
+    private CampusPlanData data;
+
+    /**
+     * Constructs a StorageService with the given backing store and an initial empty dataset.
+     *
+     * @param store the data store to persist via; must not be {@code null}
+     */
+<span class="fc" id="L37">    public StorageService(DataStore store) {</span>
+<span class="fc" id="L38">        this.store = Objects.requireNonNull(store, &quot;store must not be null&quot;);</span>
+<span class="fc" id="L39">        this.data = new CampusPlanData();</span>
+<span class="fc" id="L40">    }</span>
+
+    /**
+     * Constructs a StorageService with the given backing store and application dataset.
+     *
+     * @param store the data store to persist via; must not be {@code null}
+     * @param data  the application data container; must not be {@code null}
+     */
+<span class="nc" id="L48">    public StorageService(DataStore store, CampusPlanData data) {</span>
+<span class="nc" id="L49">        this.store = Objects.requireNonNull(store, &quot;store must not be null&quot;);</span>
+<span class="nc" id="L50">        this.data = Objects.requireNonNull(data, &quot;data must not be null&quot;);</span>
+<span class="nc" id="L51">    }</span>
+
+    /**
+     * Starts the application storage lifecycle.
+     * &lt;p&gt;
+     * If backing storage exists, loads and returns the stored {@link CampusPlanData}.
+     * If backing storage does not exist (e.g. fresh installation / missing file),
+     * starts with an empty {@link CampusPlanData} so the user may load seed data.
+     * &lt;/p&gt;
+     *
+     * @return the active application data
+     */
+    public CampusPlanData startApp() {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (store.exists()) {</span>
+<span class="fc" id="L65">            this.data = store.load();</span>
+        } else {
+<span class="fc" id="L67">            this.data = new CampusPlanData();</span>
+        }
+<span class="fc" id="L69">        return this.data;</span>
+    }
+
+    /**
+     * Persists the current application data to the backing store.
+     */
+    public void save() {
+<span class="fc" id="L76">        store.save(this.data);</span>
+<span class="fc" id="L77">    }</span>
+
+    /**
+     * Loads seed data into the application dataset from the specified file.
+     * Can only be performed when the application dataset is empty.
+     *
+     * @param seedFile the path to the seed JSON file; must not be {@code null}
+     */
+    public void loadSeed(Path seedFile) {
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        Validation.require(seedFile != null, &quot;seedFile&quot;, &quot;Seed file path is required.&quot;);</span>
+<span class="fc" id="L87">        new SeedDataLoader().loadIntoEmpty(seedFile, this.data);</span>
+<span class="fc" id="L88">    }</span>
+
+    /**
+     * Returns the active application data.
+     *
+     * @return current CampusPlanData instance
+     */
+    public CampusPlanData getData() {
+<span class="fc" id="L96">        return this.data;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

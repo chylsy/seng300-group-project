@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EventPlanningService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.service</a> &gt; <span class="el_source">EventPlanningService.java</span></div><h1>EventPlanningService.java</h1><pre class="source lang-java linenums">package campusplan.service;
+
+import campusplan.domain.CampusPlanData;
+import campusplan.domain.Event;
+import campusplan.domain.EventDraftRequest;
+import campusplan.domain.EventStatus;
+import campusplan.domain.IdGenerator;
+import campusplan.domain.UuidIdGenerator;
+import campusplan.domain.Room;
+import campusplan.domain.TimeInterval;
+import campusplan.domain.StudentAvailability;
+import campusplan.error.NotFoundException;
+import campusplan.error.ValidationException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.time.LocalDate;
+
+/**
+ * Creates, edits and reads draft events. Every rule is checked before any data changes,
+ * so a failed call leaves existing records exactly as they were.
+ */
+public class EventPlanningService {
+<span class="fc" id="L27">    private static final Comparator&lt;Event&gt; BY_ID = Comparator.comparing(Event::getId);</span>
+    private final CampusPlanData data;
+    private final IdGenerator idGenerator;
+    private final EligibilityRule rule;
+
+    //normal use: ids come from the team's UUID generator
+    public EventPlanningService(CampusPlanData data) {
+<span class="fc" id="L34">        this(data, new UuidIdGenerator());</span>
+<span class="fc" id="L35">    }</span>
+
+    //tests can pass a fake generator to get predictable ids
+<span class="fc" id="L38">    public EventPlanningService(CampusPlanData data, IdGenerator idGenerator) {</span>
+<span class="fc" id="L39">        this.data = Objects.requireNonNull(data, &quot;data&quot;);</span>
+<span class="fc" id="L40">        this.idGenerator = Objects.requireNonNull(idGenerator, &quot;idGenerator&quot;);</span>
+<span class="fc" id="L41">        this.rule = new AvailabilityEligibilityRule(data);</span>
+<span class="fc" id="L42">    }</span>
+
+    //makes a new DRAFT event, or throws if any rule E1-E7 fails
+    public Event createDraft(EventDraftRequest request) {
+<span class="fc" id="L46">        validate(request);              //check everything first</span>
+<span class="fc" id="L47">        String id = idGenerator.next(&quot;event&quot;);</span>
+<span class="fc" id="L48">        Event event = new Event(id, request);</span>
+<span class="fc" id="L49">        data.getEvents().put(id, event); //change data last</span>
+<span class="fc" id="L50">        return event;</span>
+    }
+
+    //replaces the details of an existing DRAFT, or throws and changes nothing
+    public Event editDraft(String id, EventDraftRequest request) {
+<span class="fc" id="L55">        Event event = get(id);</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">        if (event.getStatus() != EventStatus.DRAFT) {</span>
+<span class="nc" id="L57">            throw new ValidationException(&quot;status&quot;, &quot;Only DRAFT events can be edited&quot;);</span>
+        }
+<span class="fc" id="L59">        validate(request);</span>
+<span class="fc" id="L60">        event.applyDraft(request);</span>
+<span class="fc" id="L61">        return event;</span>
+    }
+
+    //schedules a draft event in this room at this time, or throws and changes nothing
+    public Event confirm(String eventId, String roomId, TimeInterval slot) {
+<span class="fc" id="L66">        Event event = get(eventId);</span>
+<span class="fc" id="L67">        requireDraft(event);</span>
+<span class="fc" id="L68">        Room room = requireRoom(roomId);</span>
+<span class="fc" id="L69">        requireSlot(slot);</span>
+<span class="fc" id="L70">        requireSlotMatchesDuration(event, slot);</span>
+<span class="fc" id="L71">        requireSlotInWindow(event, slot);</span>
+<span class="fc" id="L72">        requireSlotInOpeningHours(slot);</span>
+<span class="fc" id="L73">        requireRoomHoldsInvitees(event, room);</span>
+<span class="fc" id="L74">        requireRoomHasFeatures(event, room);</span>
+<span class="fc" id="L75">        requireRoomOpen(room, slot);</span>
+<span class="fc" id="L76">        requireRoomFree(room, slot);</span>
+<span class="fc" id="L77">        requireEnoughEligible(event, slot);</span>
+<span class="fc" id="L78">        event.schedule(roomId, slot);   //the only change, at the very end</span>
+<span class="fc" id="L79">        return event;</span>
+    }
+    public Event confirmReplacement(String eventId, String roomId, TimeInterval slot) {
+<span class="fc" id="L82">        Event event = get(eventId);</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (event.getStatus() != EventStatus.SCHEDULED) {</span>
+<span class="nc" id="L84">            throw new ValidationException(&quot;status&quot;, &quot;Only scheduled events can be replanned&quot;);</span>
+        }
+<span class="fc" id="L86">        Room room = requireRoom(roomId);</span>
+<span class="fc" id="L87">        requireSlot(slot);</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (event.hasPlan(roomId, slot)) {</span>
+<span class="nc" id="L89">            throw new ValidationException(&quot;schedule&quot;, &quot;Choose a different room or time&quot;);</span>
+        }
+<span class="fc" id="L91">        requireSlotMatchesDuration(event, slot);</span>
+<span class="fc" id="L92">        requireSlotInWindow(event, slot);</span>
+<span class="fc" id="L93">        requireSlotInOpeningHours(slot);</span>
+<span class="fc" id="L94">        requireRoomHoldsInvitees(event, room);</span>
+<span class="fc" id="L95">        requireRoomHasFeatures(event, room);</span>
+<span class="fc" id="L96">        requireRoomFree(room, slot, event);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (data.isRoomClosed(roomId, slot)) {</span>
+<span class="fc" id="L98">            throw new ValidationException(&quot;roomId&quot;, &quot;Room is closed at that time&quot;);</span>
+        }
+<span class="fc" id="L100">        requireEnoughEligible(event, slot);</span>
+<span class="fc" id="L101">        event.replacePlan(roomId, slot);</span>
+<span class="fc" id="L102">        return event;</span>
+    }
+
+
+    //cancels a scheduled event and frees its room, or throws and changes nothing
+    public Event cancel(String eventId, boolean confirmed) {
+<span class="fc" id="L108">        Event event = get(eventId);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (event.getStatus() != EventStatus.SCHEDULED) {</span>
+<span class="fc" id="L110">            throw new ValidationException(&quot;status&quot;, &quot;Only SCHEDULED events can be cancelled&quot;);</span>
+        }
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (!confirmed) {</span>
+<span class="fc" id="L113">            throw new ValidationException(&quot;confirmed&quot;, &quot;Cancelling needs confirmation&quot;);</span>
+        }
+<span class="fc" id="L115">        event.cancel();</span>
+<span class="fc" id="L116">        return event;</span>
+    }
+
+    //true if the event is SCHEDULED and its room is closed during its slot
+    public boolean needsReplan(Event event) {
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        return event.getStatus() == EventStatus.SCHEDULED</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">                &amp;&amp; data.isRoomClosed(event.getRoomId(), event.getSlot());</span>
+    }
+
+    //all SCHEDULED events whose room is closed during their slot
+    public List&lt;Event&gt; eventsNeedingReplan() {
+<span class="fc" id="L127">        List&lt;Event&gt; flagged = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (Event event : data.getEvents().values()) {</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            if (needsReplan(event)) {</span>
+<span class="fc" id="L130">                flagged.add(event);</span>
+            }
+<span class="fc" id="L132">        }</span>
+<span class="fc" id="L133">        return flagged;</span>
+    }
+
+    //the event with this id, or NotFoundException
+    public Event get(String id) {
+<span class="fc" id="L138">        Event event = data.getEvents().get(id);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (event == null) {</span>
+<span class="fc" id="L140">            throw new NotFoundException(&quot;Event&quot;, id);</span>
+        }
+<span class="fc" id="L142">        return event;</span>
+    }
+
+    //confirm only works on a draft
+    private void requireDraft(Event event) {
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        if (!event.isDraft()) {</span>
+<span class="fc" id="L148">            throw new ValidationException(&quot;status&quot;, &quot;Only DRAFT events can be confirmed&quot;);</span>
+        }
+<span class="fc" id="L150">    }</span>
+
+    //the room with this id, or NotFoundException
+    private Room requireRoom(String roomId) {
+<span class="fc" id="L154">        Room room = data.getRooms().get(roomId);</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        if (room == null) {</span>
+<span class="fc" id="L156">            throw new NotFoundException(&quot;Room&quot;, roomId);</span>
+        }
+<span class="fc" id="L158">        return room;</span>
+    }
+
+    //the slot must be exactly as long as the event needs
+    private void requireSlotMatchesDuration(Event event, TimeInterval slot) {
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (slot.minutes() != event.getDurationMinutes()) {</span>
+<span class="nc" id="L164">            throw new ValidationException(&quot;slot&quot;, &quot;Slot length must match the event duration&quot;);</span>
+        }
+<span class="fc" id="L166">    }</span>
+
+    //the slot's day must fall inside the event's date window
+    private void requireSlotInWindow(Event event, TimeInterval slot) {
+<span class="fc" id="L170">        LocalDate day = slot.getDate();</span>
+<span class="pc bpc" id="L171" title="2 of 4 branches missed.">        if (day.isBefore(event.getWindowStart()) || day.isAfter(event.getWindowEnd())) {</span>
+<span class="nc" id="L172">            throw new ValidationException(&quot;slot&quot;, &quot;Slot must be inside the event's date window&quot;);</span>
+        }
+<span class="fc" id="L174">    }</span>
+
+    //the slot must start and end inside the opening hours
+    private void requireSlotInOpeningHours(TimeInterval slot) {
+<span class="pc bpc" id="L178" title="2 of 4 branches missed.">        if (slot.getStart().isBefore(Room.OPEN) || slot.getEnd().isAfter(Room.CLOSE)) {</span>
+<span class="nc" id="L179">            throw new ValidationException(&quot;slot&quot;, &quot;Slot must be within opening hours, 8:00 to 22:00&quot;);</span>
+        }
+<span class="fc" id="L181">    }</span>
+
+    //the room must have space for every invitee
+    private void requireRoomHoldsInvitees(Event event, Room room) {
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (!room.canHold(event.getInviteeIds().size())) {</span>
+<span class="nc" id="L186">            throw new ValidationException(&quot;roomId&quot;, &quot;Room is too small for the invitees&quot;);</span>
+        }
+<span class="fc" id="L188">    }</span>
+
+    //the room must have every feature the event requires
+    private void requireRoomHasFeatures(Event event, Room room) {
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">        if (!room.hasAll(event.getRequiredFeatures())) {</span>
+<span class="nc" id="L193">            throw new ValidationException(&quot;roomId&quot;, &quot;Room is missing a required feature&quot;);</span>
+        }
+<span class="fc" id="L195">    }</span>
+
+    //no other scheduled event may use this room at an overlapping time
+    private void requireRoomFree(Room room, TimeInterval slot) {
+<span class="fc" id="L199">        requireRoomFree(room, slot, null);</span>
+<span class="fc" id="L200">    }</span>
+
+    private void requireRoomFree(Room room, TimeInterval slot, Event ignoredEvent) {
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        for (Event other : data.getEvents().values()) {</span>
+<span class="fc" id="L204">            boolean sameRoom = room.getId().equals(other.getRoomId());</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            boolean scheduled = other.getStatus() == EventStatus.SCHEDULED;</span>
+<span class="pc bpc" id="L206" title="1 of 8 branches missed.">            if (other != ignoredEvent &amp;&amp; scheduled &amp;&amp; sameRoom &amp;&amp; slot.overlaps(other.getSlot())) {</span>
+<span class="fc" id="L207">                throw new ValidationException(&quot;roomId&quot;, &quot;Room is already booked at that time&quot;);</span>
+            }
+<span class="fc" id="L209">        }</span>
+<span class="fc" id="L210">    }</span>
+
+    //throws if the room is closed at that time
+    private void requireRoomOpen(Room room, TimeInterval slot) {
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        if (data.isRoomClosed(room.getId(), slot)) {</span>
+<span class="fc" id="L215">            throw new ValidationException(&quot;roomId&quot;, &quot;Room is closed at that time&quot;);</span>
+        }
+<span class="fc" id="L217">    }</span>
+
+    //true if the student's saved availability fully covers the slot
+    private boolean isAvailable(String studentId, TimeInterval slot) {
+<span class="nc" id="L221">        StudentAvailability saved = data.getAvailability().get(studentId);</span>
+<span class="nc bnc" id="L222" title="All 4 branches missed.">        return saved != null &amp;&amp; saved.covers(slot);</span>
+    }
+
+    //true if the student ACCEPTED another scheduled event that overlaps this slot
+    private boolean hasAcceptedConflict(String studentId, TimeInterval slot) {
+<span class="nc bnc" id="L227" title="All 2 branches missed.">        for (Event other : data.getEvents().values()) {</span>
+<span class="nc bnc" id="L228" title="All 2 branches missed.">            boolean scheduled = other.getStatus() == EventStatus.SCHEDULED;</span>
+<span class="nc" id="L229">            boolean invited = other.getInviteeIds().contains(studentId);</span>
+<span class="nc bnc" id="L230" title="All 4 branches missed.">            if (scheduled &amp;&amp; invited</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">                    &amp;&amp; Event.ACCEPTED.equals(other.responseOf(studentId))</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">                    &amp;&amp; slot.overlaps(other.getSlot())) {</span>
+<span class="nc" id="L233">                return true;</span>
+            }
+<span class="nc" id="L235">        }</span>
+<span class="nc" id="L236">        return false;</span>
+    }
+
+    //at least minAttendance invitees must pass the shared eligibility rule
+    private void requireEnoughEligible(Event event, TimeInterval slot) {
+<span class="fc" id="L241">        int eligible = 0;</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        for (String studentId : event.getInviteeIds()) {</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">            if (rule.ineligibleReason(event, studentId, slot) == null) {</span>
+<span class="fc" id="L244">                eligible++;</span>
+            }
+<span class="fc" id="L246">        }</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        if (eligible &lt; event.getMinAttendance()) {</span>
+<span class="fc" id="L248">            throw new ValidationException(&quot;slot&quot;, &quot;Not enough eligible invitees for this time&quot;);</span>
+        }
+<span class="fc" id="L250">    }</span>
+
+    //a slot must be given
+    private void requireSlot(TimeInterval slot) {
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        if (slot == null) {</span>
+<span class="nc" id="L255">            throw new ValidationException(&quot;slot&quot;, &quot;Slot is required&quot;);</span>
+        }
+<span class="fc" id="L257">    }</span>
+
+    //all events sorted by id, as a new list each time; empty is fine
+    public List&lt;Event&gt; listAll() {
+<span class="fc" id="L261">        List&lt;Event&gt; events = new ArrayList&lt;&gt;(data.getEvents().values());</span>
+<span class="fc" id="L262">        events.sort(BY_ID);</span>
+<span class="fc" id="L263">        return events;</span>
+    }
+
+    //checks rules E1-E7 without changing anything
+    private void validate(EventDraftRequest r) {
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L269">            throw new ValidationException(&quot;request&quot;, &quot;Request is required&quot;);</span>
+        }
+        //E1 title
+<span class="pc bpc" id="L272" title="1 of 6 branches missed.">        if (r.getTitle() == null || r.getTitle().trim().isEmpty() || r.getTitle().trim().length() &gt; 100) {</span>
+<span class="fc" id="L273">            throw new ValidationException(&quot;title&quot;, &quot;Title must be 1-100 characters&quot;);</span>
+        }
+        //E2 invitee count
+<span class="fc" id="L276">        List&lt;String&gt; ids = r.getInviteeIds();</span>
+<span class="fc bfc" id="L277" title="All 4 branches covered.">        if (ids.size() &lt; 2 || ids.size() &gt; 20) {</span>
+<span class="fc" id="L278">            throw new ValidationException(&quot;inviteeIds&quot;, &quot;Invite between 2 and 20 students&quot;);</span>
+        }
+        //E3 no duplicates
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (new HashSet&lt;&gt;(ids).size() != ids.size()) {</span>
+<span class="fc" id="L282">            throw new ValidationException(&quot;inviteeIds&quot;, &quot;A student cannot be invited twice&quot;);</span>
+        }
+        //E4 window of 1-7 days
+<span class="pc bpc" id="L285" title="2 of 4 branches missed.">        if (r.getWindowStart() == null || r.getWindowEnd() == null) {</span>
+<span class="nc" id="L286">            throw new ValidationException(&quot;window&quot;, &quot;Start and end dates are required&quot;);</span>
+        }
+<span class="fc" id="L288">        long days = ChronoUnit.DAYS.between(r.getWindowStart(), r.getWindowEnd()) + 1;</span>
+<span class="fc bfc" id="L289" title="All 4 branches covered.">        if (days &lt; 1 || days &gt; 7) {</span>
+<span class="fc" id="L290">            throw new ValidationException(&quot;window&quot;, &quot;Window must be 1-7 consecutive days&quot;);</span>
+        }
+        //E5 duration
+<span class="fc" id="L293">        int minutes = r.getDurationMinutes();</span>
+<span class="fc bfc" id="L294" title="All 6 branches covered.">        if (minutes &lt; 30 || minutes &gt; 180 || minutes % 30 != 0) {</span>
+<span class="fc" id="L295">            throw new ValidationException(&quot;durationMinutes&quot;, &quot;Duration must be 30-180 minutes in 30-minute steps&quot;);</span>
+        }
+        //E6 minimum attendance
+<span class="fc bfc" id="L298" title="All 4 branches covered.">        if (r.getMinAttendance() &lt; 2 || r.getMinAttendance() &gt; ids.size()) {</span>
+<span class="fc" id="L299">            throw new ValidationException(&quot;minAttendance&quot;, &quot;Minimum attendance must be 2 up to the number invited&quot;);</span>
+        }
+        //E7 every invitee exists
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        for (String studentId : ids) {</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">            if (!data.getStudents().containsKey(studentId)) {</span>
+<span class="fc" id="L304">                throw new NotFoundException(&quot;Student&quot;, studentId);</span>
+            }
+<span class="fc" id="L306">        }</span>
+<span class="fc" id="L307">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CampusPlanData.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.domain</a> &gt; <span class="el_source">CampusPlanData.java</span></div><h1>CampusPlanData.java</h1><pre class="source lang-java linenums">package campusplan.domain;
+
+import campusplan.error.NotFoundException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
+<span class="fc" id="L8">public final class CampusPlanData {</span>
+<span class="fc" id="L9">    private final Map&lt;String, Student&gt; students = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L10">    private final Map&lt;String, Room&gt; rooms = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L11">    private final Map&lt;String, StudentAvailability&gt; availability = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L12">    private final Map&lt;String, Event&gt; events = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L13">    private final Map&lt;String, RoomClosure&gt; closures =new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L14">    private final Map&lt;String, ReplanHistory&gt; replanHistory = new LinkedHashMap&lt;&gt;();</span>
+
+<span class="fc" id="L16">    public Map&lt;String, RoomClosure&gt; getClosures() { return closures; }</span>
+<span class="fc" id="L17">    public Map&lt;String, Student&gt; getStudents() { return students; }</span>
+<span class="fc" id="L18">    public Map&lt;String, Room&gt; getRooms() { return rooms; }</span>
+<span class="fc" id="L19">    public Map&lt;String, StudentAvailability&gt; getAvailability() { return availability; }</span>
+<span class="fc" id="L20">    public Map&lt;String, Event&gt; getEvents() { return events; }</span>
+<span class="fc" id="L21">    public Map&lt;String, ReplanHistory&gt; getReplanHistory() { return replanHistory;</span>
+    }
+
+    public boolean isEmpty() {
+<span class="pc bpc" id="L25" title="2 of 8 branches missed.">        return students.isEmpty() &amp;&amp; rooms.isEmpty() &amp;&amp; availability.isEmpty() &amp;&amp; events.isEmpty();</span>
+    }
+
+    public Optional&lt;Student&gt; findByEmail(String email) {
+<span class="fc" id="L29">        String key = Validation.requireEmail(email);</span>
+<span class="fc" id="L30">        return students.values().stream().filter(s -&gt; s.emailKey().equals(key)).findFirst();</span>
+    }
+
+    public StudentAvailability getStudentAvailability(String studentId) {
+<span class="fc" id="L34">        String id = Validation.requireText(studentId, 1, 100, &quot;studentId&quot;);</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (!students.containsKey(id)) {</span>
+<span class="fc" id="L36">            throw new NotFoundException(&quot;Student&quot;, id);</span>
+        }
+<span class="fc" id="L38">        return availability.computeIfAbsent(id, StudentAvailability::new);</span>
+    }
+
+    public CampusPlanData deepCopy() {
+<span class="fc" id="L42">        CampusPlanData copy = new CampusPlanData();</span>
+<span class="fc" id="L43">        students.forEach((id, s) -&gt; copy.students.put(id, new Student(s.getId(), s.getName(), s.getEmail())));</span>
+<span class="fc" id="L44">        rooms.forEach((id, r) -&gt; copy.rooms.put(id,</span>
+<span class="fc" id="L45">                new Room(r.getId(), r.getName(), r.getCapacity(), r.getFeatures())));</span>
+<span class="fc" id="L46">        availability.forEach((id, a) -&gt; {</span>
+<span class="fc" id="L47">            StudentAvailability cloned = new StudentAvailability(a.getStudentId());</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">            for (TimeInterval interval : a.getIntervals()) {</span>
+<span class="fc" id="L49">                cloned.add(new TimeInterval(interval.getDate(), interval.getStart(), interval.getEnd()));</span>
+<span class="fc" id="L50">            }</span>
+<span class="fc" id="L51">            copy.availability.put(id, cloned);</span>
+<span class="fc" id="L52">        });</span>
+<span class="fc" id="L53">        events.forEach((id, e) -&gt; copy.events.put(id, new Event(e)));</span>
+<span class="fc" id="L54">        copy.closures.putAll(closures); //roomClosure and TimeInterval are immutable</span>
+<span class="fc" id="L55">        return copy;</span>
+    }
+    public void restoreFrom(CampusPlanData source) {
+<span class="fc" id="L58">        CampusPlanData copy = source.deepCopy();</span>
+
+<span class="fc" id="L60">        students.clear();</span>
+<span class="fc" id="L61">        rooms.clear();</span>
+<span class="fc" id="L62">        availability.clear();</span>
+<span class="fc" id="L63">        events.clear();</span>
+<span class="fc" id="L64">        closures.clear();</span>
+<span class="fc" id="L65">        students.putAll(copy.students);</span>
+<span class="fc" id="L66">        rooms.putAll(copy.rooms);</span>
+<span class="fc" id="L67">        availability.putAll(copy.availability);</span>
+<span class="fc" id="L68">        events.putAll(copy.events);</span>
+<span class="fc" id="L69">        closures.putAll(copy.closures);</span>
+<span class="fc" id="L70">    }</span>
+    //true if any closure overlaps the slot in that room, so overlapping closures act as a union
+    public boolean isRoomClosed(String roomId, TimeInterval slot){
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        for (RoomClosure c:closures.values()){</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            if (c.blocks(roomId, slot)){</span>
+<span class="fc" id="L75">                return true;</span>
+            }
+<span class="fc" id="L77">        }</span>
+<span class="fc" id="L78">        return false;</span>
+    }
+
+    public void loadSeedIfEmpty(CampusPlanData source) {
+<span class="fc" id="L82">        Validation.require(isEmpty(), &quot;seed&quot;, &quot;Seed data can only be loaded into an empty application.&quot;);</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        Validation.require(source != null, &quot;seed&quot;, &quot;Seed data is required.&quot;);</span>
+<span class="fc" id="L84">        CampusPlanData copy = source.deepCopy();</span>
+<span class="fc" id="L85">        students.putAll(copy.students);</span>
+<span class="fc" id="L86">        rooms.putAll(copy.rooms);</span>
+<span class="fc" id="L87">        availability.putAll(copy.availability);</span>
+<span class="fc" id="L88">        events.putAll(copy.events);</span>
+<span class="fc" id="L89">        closures.putAll(copy.closures);</span>
+<span class="fc" id="L90">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

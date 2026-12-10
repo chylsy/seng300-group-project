@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Student.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">campusplan</a> &gt; <a href="index.source.html" class="el_package">campusplan.domain</a> &gt; <span class="el_source">Student.java</span></div><h1>Student.java</h1><pre class="source lang-java linenums">package campusplan.domain;
+
+import java.util.Objects;
+import java.util.Locale;
+
+
+ /*
+ rules for P1:
+ - name has to be 1-10 chars after trimming 
+ - email has 1 &quot;@&quot; with text on both sides no whitespace
+ - id is assigned and never changed 
+ - no deletion  
+ */
+public class Student {
+
+    private final String id; //read only
+    private String name;
+     private String email;
+
+
+<span class="fc" id="L21">     public Student(String id, String name, String email){</span>
+<span class="fc bfc" id="L22" title="All 4 branches covered.">        if (id == null || id.isBlank()){</span>
+<span class="fc" id="L23">            throw new IllegalArgumentException(&quot;Student ID cannot be null.&quot;);</span>
+
+        }
+<span class="fc" id="L26">        this.id = id;</span>
+<span class="fc" id="L27">        setName(name);</span>
+<span class="fc" id="L28">        setEmail(email);</span>
+<span class="fc" id="L29">     }</span>
+     /*getters*/
+     public String getId(){
+<span class="fc" id="L32">        return id;</span>
+     }
+     public String getName(){
+<span class="fc" id="L35">        return name;</span>
+     }
+     public String getEmail(){
+<span class="fc" id="L38">        return email;</span>
+     }
+    /*validate before modifying */
+
+    public void setName(String name){
+        /*check if name is valid, if not then current name is left as is*/
+<span class="fc" id="L44">        this.name = Validation.requireText(name, 1, 100, &quot;name&quot;);</span>
+        
+        
+<span class="fc" id="L47">    }</span>
+    public  void setEmail(String email){
+        /*set email after trimming and checking format. if email is not valid current email is unchanged */
+<span class="fc" id="L50">        this.email = Validation.requireEmail(email);</span>
+        
+<span class="fc" id="L52">    }</span>
+    /*normalize email for duplicate checking*/
+    public String emailKey(){
+<span class="fc" id="L55">        return email.trim().toLowerCase(Locale.ROOT);</span>
+    }
+
+    @Override 
+    public boolean equals(Object o){
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">        if (this == o){</span>
+<span class="nc" id="L61">            return true;</span>
+        }
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (!(o instanceof Student)){</span>
+<span class="nc" id="L64">            return false;</span>
+        }
+<span class="fc" id="L66">        Student other = (Student) o;</span>
+        //compare ids
+<span class="fc" id="L68">        return id.equals(other.id);</span>
+    }
+    @Override 
+    public int hashCode(){
+<span class="fc" id="L72">        return Objects.hash(id);</span>
+
+    }
+    @Override 
+    public String toString(){
+<span class="nc" id="L77">        return &quot;[&quot; + name + &quot;:&quot; + id + &quot;|&quot; + email + &quot;]&quot;;</span>
+        
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
