@@ -51,6 +51,18 @@
 - Added read-only rescheduling history that survives a restart. A date or time change resets responses to `PENDING`, while a room-only change keeps them.
 - Added `ReplanningHistoryTest` to cover undo and redo, rejected replacements, and saving and reloading history. [PR #73](https://github.com/chylsy/seng300-group-project/pull/74)
 
+### Favour Iheanyichukwu - (CR-01 / CR-02 P2-to-P3 Migration & Persistence)
+- Bumped `JsonDataStore` `SCHEMA_VERSION` from `1` to `2` while keeping `P2_SCHEMA_VERSION = 1` supported on load, allowing P2 saved files (including `sample-data/p2-baseline.json`) to load cleanly without manual edits.
+- Added automatic pre-migration backup (`<filename>.p2.bak` via `createMigrationBackup()` / `getMigrationBackupPath()`) before the first migrated save of a P2 file, throwing `StorageException` and leaving the original P2 file untouched if the backup fails.
+- Added `serializeClosures()` / `deserializeClosures()` and `serializeReplanHistory()` / `deserializeReplanHistory()` in `JsonDataStore` to persist and validate `RoomClosure` records and `CampusPlanData.getReplanHistory()` entries across restarts.
+- Added 4 P3 tests in `PersistenceAndStorageTest` (`AC-09-F1` to `AC-09-F4`) covering P3 closures/replanHistory round-trip, P2 baseline loading and `.p2.bak` backup, corrupt closure room references, and failed backup protection.
+
+### Changed
+- Updated `JsonDataStore.deserialize()` to accept both `schemaVersion` `1` and `2`, treat missing `closures`/`replanHistory` in P2 files as empty, and flag pending migration backups.
+
+### Design notes
+- Keeping migration and backup inside `JsonDataStore` preserves the `DataStore` interface so `InMemoryDataStore` and `StorageService` continue working without interface changes.
+
 
 
 ## Project Milestone 2:
